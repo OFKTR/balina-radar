@@ -636,6 +636,13 @@ def run():
           f"{summary['active']} aktif sinyal, {len(errors)} uyarı")
     for e in errors[:10]:
         print("  uyarı:", e)
+    # kısa özet (GitHub Actions kaydında görünür)
+    for w in wout:
+        print(f"  balina #{w['rank']}: aylık %{w['month_roi']*100:.0f} istikrar {w.get('win_days')}/{w.get('days')} "
+              f"ağırlık {w.get('weight')} düşüş {w.get('max_dd')} {w['hedge_type']} poz={len(w['pos'])}")
+    for c in sorted(coins, key=lambda c: -c["score"])[:12]:
+        print(f"  coin {c['coin']}: skor {c['score']} {c['sig_side']} L{c['long_n']}/S{c['short_n']} {c['parts']} "
+              f"fon %{c['funding_apr']} akış {c['flow24']} 24s %{c['chg24']} {c['notes']}")
 
 
 def main():
