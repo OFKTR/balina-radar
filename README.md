@@ -1,6 +1,6 @@
 # 🐋 Balina Radarı
 
-Hyperliquid'deki en başarılı 20 büyük hesabın ("balina") pozisyonlarını gösteren ücretsiz bir site.
+Hyperliquid'deki en istikrarlı 20 büyük hesabın ("balina") pozisyonlarını gösteren ücretsiz bir site.
 İşlem açmaz, sadece gösterir. GitHub her 10 dakikada bir veriyi kendisi günceller.
 
 **Sekmeler**
