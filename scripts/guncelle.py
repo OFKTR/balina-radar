@@ -296,7 +296,7 @@ def opportunity(c):
     if ent and c["price"]:
         gain = (c["price"] / ent - 1) * 100 * sgn       # + = balinalar kârda (biz geç kaldık)
         if gain <= 2:
-            p4 = 15 if gain >= -6 else 9
+            p4 = 15 if gain >= -6 else 9 if gain >= -20 else 2
         else:
             p4 = 15 * clamp(1 - (gain - 2) / 8, 0, 1)
         if gain > 8:
