@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070b12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Balina Radarı</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐋</text></svg>">
+<style>
+:root{
+ --bg:#070b12;--bg2:#0b111b;--card:#0f1622;--card2:#141d2b;--line:#1d2735;--line2:#273345;
+ --txt:#eef3fa;--mut:#7f8da1;--mut2:#5d6a7d;
+ --g:#2fd67b;--g2:#1fa85d;--gb:rgba(47,214,123,.12);
+ --r:#ff5a5f;--r2:#d63c43;--rb:rgba(255,90,95,.12);
+ --y:#ffc24b;--yb:rgba(255,194,75,.12);--b:#5b9dff;--bb:rgba(91,157,255,.12);--p:#a78bfa;--pb:rgba(167,139,250,.13);
+ --rad:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;
+ background:radial-gradient(1200px 500px at 80% -100px,#12305a55,transparent 60%),radial-gradient(900px 400px at -10% 10%,#1a3d2a33,transparent 60%),var(--bg);min-height:100vh}
+.num{font-variant-numeric:tabular-nums}
+header{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(7,11,18,.78);backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid rgba(255,255,255,.04)}
+.hd{display:flex;align-items:center;gap:10px;max-width:760px;margin:auto}
+.logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:19px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9);box-shadow:0 6px 18px #0ea5e944}
+.hd h1{margin:0;font-size:18px;font-weight:750;letter-spacing:-.2px;flex:1}
+.hd h1 small{display:block;font-size:11.5px;font-weight:500;color:var(--mut);letter-spacing:0}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);background:var(--card);border:1px solid var(--line);padding:5px 10px;border-radius:20px}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 #2fd67b88;animation:pl 2s infinite}
+.pulse.old{background:var(--y);animation:none}
+@keyframes pl{70%{box-shadow:0 0 0 7px #2fd67b00}100%{box-shadow:0 0 0 0 #2fd67b00}}
+main{max-width:760px;margin:auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(9,13,21,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+.tabbar div{display:flex;max-width:620px;margin:auto}
+.tabbar button{flex:1;background:none;border:0;color:var(--mut2);font:inherit;font-size:10.5px;font-weight:600;padding:5px 0 3px;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;transition:color .2s}
+.tabbar svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button.on{color:var(--txt)}
+.tabbar button.on svg{stroke:var(--b)}
+.g{color:var(--g)}.r{color:var(--r)}.m{color:var(--mut)}.y{color:var(--y)}.p{color:var(--p)}
+.card{background:linear-gradient(180deg,var(--card),#0d131e);border:1px solid var(--line);border-radius:var(--rad);padding:14px 15px;margin-bottom:12px}
+.sec{display:flex;align-items:baseline;justify-content:space-between;margin:20px 4px 10px}
+.sec h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin:0}
+.sec span{font-size:12px;color:var(--mut2)}
+/* hero */
+.hero{position:relative;overflow:hidden;padding:16px 16px 14px}
+.hero:before{content:"";position:absolute;inset:-1px;background:radial-gradient(400px 160px at 50% 110%,var(--glow,#2fd67b22),transparent 70%);pointer-events:none}
+.hero .ttl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-weight:600}
+.gauge{display:block;margin:6px auto 0;width:240px;max-width:100%}
+.hero .sub{text-align:center;font-size:12.5px;color:var(--mut);margin-top:10px;position:relative}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;position:relative}
+.kpi{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:13px;padding:9px 10px}
+.kpi .l{font-size:11px;color:var(--mut)}.kpi .v{font-size:16px;font-weight:750;margin-top:1px}
+/* top strip */
+.strip{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;margin:0 -14px;padding-left:14px;padding-right:14px;scroll-snap-type:x mandatory;scroll-padding-left:14px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.mini{flex:0 0 138px;scroll-snap-align:start;border-radius:16px;padding:11px 12px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.mini.L{background:linear-gradient(160deg,#103a26,var(--card) 70%);border-color:#1b5a3a}
+.mini.S{background:linear-gradient(160deg,#3d1519,var(--card) 70%);border-color:#5e2328}
+.mini .t{display:flex;align-items:center;gap:7px;font-weight:750}
+.mini .pc{font-size:22px;font-weight:800;margin-top:6px;letter-spacing:-.4px}
+.mini .s{font-size:11.5px;color:var(--mut)}
+/* chips */
+.tools{display:flex;gap:7px;overflow-x:auto;margin:0 -14px 12px;padding:0 14px;scrollbar-width:none}
+.tools::-webkit-scrollbar{display:none}
+.chip{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:22px;padding:7px 13px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}
+.chip.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
+select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
+/* coin card */
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;flex:0 0 auto;letter-spacing:-.3px;text-shadow:0 1px 2px #0006}
+.av.sm{width:26px;height:26px;font-size:8.5px;letter-spacing:-.4px}
+.coin .h{display:flex;align-items:center;gap:10px}
+.coin .nm{font-weight:780;font-size:17px;letter-spacing:-.2px;line-height:1.15}
+.coin .px{font-size:12.5px;color:var(--mut)}
+.pill{margin-left:auto;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:20px;white-space:nowrap}
+.pill.L{background:var(--gb);color:var(--g)}.pill.S{background:var(--rb);color:var(--r)}.pill.N{background:rgba(127,141,161,.14);color:var(--mut)}
+.pill.H{background:var(--pb);color:var(--p)}.pill.Y{background:var(--yb);color:var(--y)}
+.split{position:relative;display:flex;height:34px;border-radius:11px;overflow:hidden;margin:13px 0 4px;background:var(--card2)}
+.split i{display:flex;align-items:center;font-style:normal;font-weight:800;font-size:14px;white-space:nowrap;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.split .l{background:linear-gradient(90deg,var(--g2),var(--g));justify-content:flex-start;padding-left:11px;color:#04140b}
+.split .s{background:linear-gradient(90deg,var(--r),var(--r2));justify-content:flex-end;padding-right:11px;color:#1d0406}
+.split .tiny{font-size:0;padding:0}
+.lbls{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+.two>div{background:var(--card2);border:1px solid var(--line);border-radius:13px;padding:9px 11px}
+.two .k{font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:5px}
+.two .k:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.two .v{font-size:17px;font-weight:780;margin-top:2px}
+.two .x{font-size:12.5px;color:var(--mut)}
+.hline{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 11px;border-radius:12px;background:var(--pb);border:1px solid rgba(167,139,250,.22);font-size:12.5px}
+.hline b{color:#fff}
+.meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:10px}
+.meta .spark{margin-left:auto}
+.ent{font-size:12px;color:var(--mut);margin-top:6px}
+.more{display:block;width:100%;margin-top:11px;background:none;border:1px dashed var(--line2);color:var(--b);font:inherit;font-size:12.5px;font-weight:600;padding:8px;border-radius:11px}
+.list{margin-top:10px;display:none}
+.coin.open .list{display:block}
+.row{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px}
+.row:last-child{border:0}
+.row .rk{width:30px;color:var(--mut);font-weight:700}
+.row .sd{width:54px;font-weight:750}
+.row .am{flex:1;font-weight:650}
+.row .lv{color:var(--mut);width:34px;text-align:right}
+.row .pn{width:70px;text-align:right;font-weight:650}
+.tag{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--pb);color:var(--p);margin-left:4px}
+/* news */
+.day{font-size:12px;color:var(--mut);margin:18px 4px 8px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.nw{display:flex;gap:11px;padding:12px 13px;margin-bottom:8px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.nw.big{border-color:#5a4520;background:linear-gradient(120deg,#2a2111,var(--card) 55%)}
+.nw .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:17px;flex:0 0 auto}
+.ic.L{background:var(--gb)}.ic.S{background:var(--rb)}.ic.O{background:var(--bb)}.ic.H{background:var(--pb)}
+.nw .bd{flex:1;min-width:0}
+.nw .t{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut);margin-bottom:2px}
+.nw .amt{font-weight:800}
+/* whale */
+.wh .h{display:flex;align-items:center;gap:10px}
+.rank{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-weight:800;background:var(--bb);color:var(--b);font-size:14px}
+.wh .nm{font-weight:750}
+.wh a{color:var(--b);text-decoration:none;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:11px 0 6px}
+.stats div{background:var(--card2);border-radius:11px;padding:7px 9px;font-size:11px;color:var(--mut)}
+.stats b{display:block;font-size:14px;color:var(--txt)}.stats b.g{color:var(--g)}.stats b.r{color:var(--r)}
+.thin{display:flex;height:8px;border-radius:6px;overflow:hidden;background:var(--card2);margin:10px 0 5px}
+.thin i{display:block}.thin .l{background:var(--g)}.thin .s{background:var(--r)}
+.legs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.legs>div{background:var(--card2);border:1px solid var(--line);border-radius:13px;padding:9px 10px}
+.legs h4{margin:0 0 6px;font-size:11.5px;color:var(--mut);font-weight:700}
+.leg{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
+.info{background:linear-gradient(135deg,#1b1640,#111727);border:1px solid #2f2a5e;border-radius:var(--rad);padding:14px 15px;margin-bottom:12px;font-size:13.5px;line-height:1.55}
+.info b{color:#fff}
+.err{background:var(--yb);border:1px solid #ffc24b44;color:var(--y);border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.empty{color:var(--mut);text-align:center;padding:48px 10px}
+.help h3{margin:18px 0 5px;font-size:15px}.help h3:first-child{margin-top:0}.help{line-height:1.6;font-size:14px}
+.skel{height:150px;border-radius:var(--rad);margin-bottom:12px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:sk 1.3s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.fade{animation:fd .35s ease}@keyframes fd{from{opacity:0;transform:translateY(6px)}}
+</style>
+</head>
+<body>
+<header><div class="hd"><div class="logo">🐋</div><h1>Balina Radarı<small id="sub">Hyperliquid'in en iyi 20 balinası</small></h1><div class="live" id="live"><span class="pulse"></span>yükleniyor</div></div></header>
+<main id="main"><div class="skel"></div><div class="skel"></div><div class="skel"></div></main>
+<nav class="tabbar"><div id="tabs"></div></nav>
+
+<script>
+const IC={
+ coin:'<svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>',
+ hedge:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+ news:'<svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 004 0"/></svg>',
+ whale:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
+ help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 4"/><path d="M12 17h.01"/></svg>'};
+const TABS=[["coin","Coinler"],["hedge","Hedge"],["news","Haberler"],["whale","Balinalar"],["help","Rehber"]];
+let tab=location.hash.slice(1)||"coin",D=null,sortBy="money",nf="all",nc="",open=new Set(),live={},first=true;
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function usd(x){const n=Math.abs(+x||0);let s;if(n>=1e9)s=(n/1e9).toFixed(2)+"B";else if(n>=1e6)s=(n/1e6).toFixed(n>=1e8?0:1)+"M";else if(n>=1e3)s=(n/1e3).toFixed(0)+"K";else s=n.toFixed(0);return"$"+s}
+function spnl(x){return(x>=0?"+":"−")+usd(x)}
+function px(x){if(!x)return"-";x=+x;const d=x>=1000?0:x>=1?2:x>=.01?4:6;return x.toLocaleString("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d})}
+function ago(ms){const s=(Date.now()-ms)/1e3;if(s<60)return"az önce";if(s<3600)return Math.floor(s/60)+" dk önce";if(s<86400)return Math.floor(s/3600)+" sa önce";return Math.floor(s/86400)+" gün önce"}
+const clock=ms=>new Date(ms).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
+function dayName(ms){const d=new Date(ms).toDateString(),t=new Date().toDateString(),y=new Date(Date.now()-864e5).toDateString();
+ return d==t?"Bugün":d==y?"Dün":new Date(ms).toLocaleDateString("tr-TR",{day:"numeric",month:"long",weekday:"long"})}
+const short=a=>a?a.slice(0,6)+"…"+a.slice(-4):"";
+const sg=x=>x>0?"+":x<0?"−":"";
+function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h}
+function av(c,sm){const h=hue(c);const b=c.replace(/^k(?=[A-Z])/,"");const t=b.slice(0,sm?3:(b.length>4?3:4));return `<div class="av ${sm?"sm":""}" style="background:linear-gradient(135deg,hsl(${h} 70% 52%),hsl(${(h+40)%360} 70% 38%))">${esc(t)}</div>`}
+function pill(l){const k=/LONG/.test(l)?"L":/SHORT/.test(l)?"S":"N";return `<span class="pill ${k}">${l}</span>`}
+function sideOf(c){const p=c.dir_long_pct??c.long_pct;return p>=50?"L":"S"}
+
+function tabs(){$("#tabs").innerHTML=TABS.map(([k,v])=>`<button class="${k==tab?"on":""}" onclick="go('${k}')">${IC[k]}${v}</button>`).join("")}
+function go(k){tab=k;history.replaceState(null,"","#"+k);tabs();render(true);scrollTo({top:0})}
+addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(k&&k!=tab){tab=k;tabs();render(true)}});
+
+function gauge(p){ // yarım daire, p = long yüzdesi
+ const L=p>=50,val=(L?p:100-p).toFixed(0),col=L?"#2fd67b":"#ff5a5f";
+ const R=90,cx=115,cy=110,a=Math.PI*(1-p/100),x=cx+R*Math.cos(a),y=cy-R*Math.sin(a);
+ const arc=(a0,a1,col)=>{const x0=cx+R*Math.cos(a0),y0=cy-R*Math.sin(a0),x1=cx+R*Math.cos(a1),y1=cy-R*Math.sin(a1);
+  return `<path d="M${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1}" stroke="${col}" stroke-width="16" fill="none" stroke-linecap="round"/>`};
+ return `<svg class="gauge" viewBox="0 0 230 130"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#ff5a5f"/><stop offset=".5" stop-color="#ffc24b"/><stop offset="1" stop-color="#2fd67b"/></linearGradient></defs>
+ ${arc(Math.PI,0,"#1a2433")}<path d="M25 110 A90 90 0 0 1 205 110" stroke="url(#gg)" stroke-width="16" fill="none" stroke-linecap="round" opacity=".9"/>
+ <circle cx="${x}" cy="${y}" r="11" fill="#070b12" stroke="#fff" stroke-width="4"/>
+ <text x="115" y="88" text-anchor="middle" fill="${col}" font-size="34" font-weight="800" letter-spacing="-1">%${val}</text>
+ <text x="115" y="109" text-anchor="middle" fill="${col}" font-size="13" font-weight="800" letter-spacing="2">${L?"LONG":"SHORT"}</text>
+ <text x="25" y="126" text-anchor="middle" fill="#5d6a7d" font-size="9" font-weight="700">SHORT</text><text x="205" y="126" text-anchor="middle" fill="#5d6a7d" font-size="9" font-weight="700">LONG</text></svg>`}
+
+function spark(arr){if(!arr||arr.length<2)return"";const W=84,H=24;
+ const pts=arr.map((v,i)=>`${(i/(arr.length-1)*W).toFixed(1)},${(H-2-v/100*(H-4)).toFixed(1)}`).join(" ");const last=arr[arr.length-1];
+ return `<svg class="spark" width="${W}" height="${H}"><line x1="0" x2="${W}" y1="${H/2}" y2="${H/2}" stroke="#273345" stroke-dasharray="2 3"/><polyline fill="none" stroke="${last>=50?"#2fd67b":"#ff5a5f"}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`}
+const chg=(v,l)=>v==null?"":`<span>${l} <b class="${v>0?"g":v<0?"r":"m"}">${sg(v)}${Math.abs(v).toFixed(0)} puan</b></span>`;
+
+function splitBar(L){const S=100-L;
+ return `<div class="split"><i class="l ${L<14?"tiny":""}" style="width:${L}%">%${L.toFixed(0)}</i><i class="s ${S<14?"tiny":""}" style="width:${S}%">%${S.toFixed(0)}</i></div>`}
+
+/* ---------------- COINLER */
+function coinCard(c){
+ const p=live[c.coin]||c.price,s=sideOf(c);
+ let ent="";
+ if(s=="L"&&c.long_entry){const d=(p/c.long_entry-1)*100;ent=`Longların ort. girişi <b>${px(c.long_entry)}</b> · fiyat <b class="${d>=0?"g":"r"}">%${sg(d)}${Math.abs(d).toFixed(1)}</b> ${d>8?"<span class='y'>· geç kalınmış olabilir</span>":""}`}
+ if(s=="S"&&c.short_entry){const d=(p/c.short_entry-1)*100;ent=`Shortların ort. girişi <b>${px(c.short_entry)}</b> · fiyat <b class="${d<=0?"g":"r"}">%${sg(d)}${Math.abs(d).toFixed(1)}</b> ${d<-8?"<span class='y'>· geç kalınmış olabilir</span>":""}`}
+ const hl=c.hedge_usd>0&&c.dir_long_pct!=null?`<div class="hline">🛡️ <span>Hedge'ler çıkarılınca <b class="${c.dir_long_pct>=50?"g":"r"}">${c.dir_long_pct>=50?"LONG %"+c.dir_long_pct.toFixed(0):"SHORT %"+(100-c.dir_long_pct).toFixed(0)}</b> · <span class="m">${usd(c.hedge_usd)} hedge parası</span></span></div>`:"";
+ const rows=c.who.map(w=>`<div class="row"><span class="rk">#${w.rank}</span><span class="sd ${w.side=="LONG"?"g":"r"}">${w.side}</span><span class="am">${usd(w.usd)}${w.is_hedge?'<span class="tag">hedge</span>':""}</span><span class="lv">${w.lev||"-"}x</span><span class="pn ${w.upnl>=0?"g":"r"}">${spnl(w.upnl)}</span></div>`).join("");
+ return `<div class="card coin ${open.has(c.coin)?"open":""}" id="c-${c.coin}">
+ <div class="h">${av(c.coin)}<div><div class="nm">${esc(c.coin)}</div><div class="px num">${px(p)}</div></div>${pill(c.label)}</div>
+ ${c.long_usd+c.short_usd?splitBar(c.long_pct):`<div class="empty" style="padding:16px">Şu an bu coinde balina yok</div>`}
+ <div class="lbls"><span class="g">LONG</span><span class="r">SHORT</span></div>
+ <div class="two">
+  <div><div class="k g">Long</div><div class="v num">${c.long_n} <span class="x">balina</span></div><div class="x num">${usd(c.long_usd)}${c.long_usd?` · <span class="${c.long_upnl>=0?"g":"r"}">${spnl(c.long_upnl)}</span>`:""}</div></div>
+  <div><div class="k r">Short</div><div class="v num">${c.short_n} <span class="x">balina</span></div><div class="x num">${usd(c.short_usd)}${c.short_usd?` · <span class="${c.short_upnl>=0?"g":"r"}">${spnl(c.short_upnl)}</span>`:""}</div></div>
+ </div>${hl}
+ <div class="meta">${chg(c.chg1h,"1 sa")}${chg(c.chg24h,"24 sa")}${spark(c.spark)}</div>
+ ${ent?`<div class="ent">${ent}</div>`:""}
+ ${c.who.length?`<button class="more" onclick="tog('${c.coin}')">${open.has(c.coin)?"Gizle ▲":"Hangi balinalar? ▼"}</button><div class="list">${rows}</div>`:""}
+ </div>`}
+function tog(c){open.has(c)?open.delete(c):open.add(c);render()}
+function jump(c){sortBy="money";render();open.add(c);render();setTimeout(()=>$("#c-"+CSS.escape(c))?.scrollIntoView({behavior:"smooth",block:"center"}),50)}
+
+function rCoins(){
+ const o=D.overall||{},dp=o.dir_long_pct??o.long_pct??50;
+ let h=`<div class="card hero" style="--glow:${dp>=50?"#2fd67b2a":"#ff5a5f2a"}"><div class="ttl"><span>Piyasa nabzı</span><span>${D.whale_count} balina</span></div>
+ ${gauge(dp)}
+ <div class="sub">hedge'ler çıkarılınca balinaların genel yönü</div>
+ <div class="kpis"><div class="kpi"><div class="l">Long</div><div class="v g num">${usd(o.long_usd)}</div></div><div class="kpi"><div class="l">Short</div><div class="v r num">${usd(o.short_usd)}</div></div><div class="kpi"><div class="l">Hedge yapan</div><div class="v p num">${o.hedged_whales??0}/${D.whale_count}</div></div></div></div>`;
+ const top=[...D.coins].filter(c=>c.long_usd+c.short_usd>0).sort((a,b)=>b.strength-a.strength).slice(0,8);
+ if(top.length)h+=`<div class="sec"><h2>Öne çıkan sinyaller</h2><span>en güçlü 8</span></div><div class="strip">${top.map(c=>{const s=sideOf(c),p=c.dir_long_pct??c.long_pct;const v=s=="L"?p:100-p;const n=s=="L"?c.long_n:c.short_n;
+  return `<div class="mini ${s}" onclick="jump('${c.coin}')"><div class="t">${av(c.coin,1)}${esc(c.coin)}</div><div class="pc ${s=="L"?"g":"r"} num">%${v.toFixed(0)}</div><div class="s">${s=="L"?"LONG":"SHORT"} · ${n} balina</div></div>`}).join("")}</div>`;
+ h+=`<div class="sec"><h2>20 coin</h2><span>dokun: balina listesi</span></div><div class="tools">${[["money","💰 En çok para"],["strong","💪 En güçlü"],["chg","⚡ 24s değişim"],["hedge","🛡️ En çok hedge"],["az","A–Z"]].map(([k,v])=>`<button class="chip ${sortBy==k?"on":""}" onclick="sortBy='${k}';render()">${v}</button>`).join("")}</div>`;
+ const cs=[...D.coins],tot=c=>c.long_usd+c.short_usd;
+ ({money:()=>cs.sort((a,b)=>tot(b)-tot(a)),strong:()=>cs.sort((a,b)=>b.strength-a.strength),chg:()=>cs.sort((a,b)=>Math.abs(b.chg24h||0)-Math.abs(a.chg24h||0)),
+   hedge:()=>cs.sort((a,b)=>b.hedge_usd-a.hedge_usd),az:()=>cs.sort((a,b)=>a.coin.localeCompare(b.coin))})[sortBy]();
+ return h+cs.map(coinCard).join("")}
+
+/* ---------------- HEDGE */
+function rHedge(){
+ const o=D.overall||{};
+ let h=`<div class="info">🛡️ <b>Hedge nedir?</b> Balina bir yöne büyük pozisyon açıp, ters yönde küçük bir pozisyonla kendini <b>sigortalar</b>. Örneğin altcoinlerde 30M$ long, BTC'de 10M$ short. Buradaki BTC short'u "BTC düşecek" demek değil, sigortadır. Bu sayfa her balinanın ana yönünü ve sigortalarını ayırır. Coinler sekmesindeki <b>"hedge'ler çıkarılınca"</b> oranı da buna göre hesaplanır.</div>
+ <div class="kpis" style="margin:0 0 4px"><div class="kpi"><div class="l">Hedge yapan</div><div class="v p num">${o.hedged_whales??0} balina</div></div><div class="kpi"><div class="l">Tam hedge</div><div class="v num">${o.full_hedge_whales??0} balina</div></div><div class="kpi"><div class="l">Hedge parası</div><div class="v num">${usd(o.hedge_usd)}</div></div></div>`;
+ const hc=[...D.coins].filter(c=>c.hedge_usd>0).sort((a,b)=>b.hedge_usd-a.hedge_usd).slice(0,10);
+ if(hc.length){h+=`<div class="sec"><h2>Hangi coinler sigorta için kullanılıyor?</h2></div><div class="card">${hc.map(c=>{const sh=c.hedge_short,lg=c.hedge_long,t=sh+lg||1;
+  return `<div class="row">${av(c.coin,1)}<span class="am">${esc(c.coin)}</span><span style="flex:2"><span class="thin" style="margin:0"><i class="l" style="width:${lg/t*100}%"></i><i class="s" style="width:${sh/t*100}%"></i></span></span><span class="pn num">${usd(c.hedge_usd)}</span></div>`}).join("")}
+  <div class="ent">Yeşil = long sigorta, kırmızı = short sigorta. Kırmızı çoksa o coin "düşüşe karşı sigorta" olarak shortlanıyor.</div></div>`}
+ const ws=[...D.whales].filter(w=>w.pos.length).sort((a,b)=>b.hedge_ratio-a.hedge_ratio);
+ h+=`<div class="sec"><h2>Balinaların hedge durumu</h2><span>en çok hedge'den aza</span></div>`;
+ h+=ws.map(w=>{const t=(w.long_usd+w.short_usd)||1,maj=w.pos.filter(p=>!p.is_hedge),hed=w.pos.filter(p=>p.is_hedge);
+  const k=w.hedge_type=="Tam hedge"?"H":w.hedge_type=="Kısmi hedge"?"Y":w.major=="LONG"?"L":"S";
+  const leg=p=>`<div class="leg"><span>${esc(p.coin)} <span class="${p.side=="LONG"?"g":"r"}">${p.side=="LONG"?"L":"S"}</span></span><b class="num">${usd(p.usd)}</b></div>`;
+  return `<div class="card wh"><div class="h"><div class="rank">#${w.rank}</div><div style="flex:1"><div class="nm">${esc(w.name)||short(w.addr)}</div><div class="m" style="font-size:12px">Hesap ${usd(w.av)} · net ${w.net_pct>=0?'<span class="g">%'+w.net_pct.toFixed(0)+" LONG</span>":'<span class="r">%'+Math.abs(w.net_pct).toFixed(0)+" SHORT</span>"}</div></div><span class="pill ${k}">${w.hedge_type}</span></div>
+  <div class="thin"><i class="l" style="width:${w.long_usd/t*100}%"></i><i class="s" style="width:${w.short_usd/t*100}%"></i></div>
+  <div class="lbls"><span class="g num">Long ${usd(w.long_usd)}</span><span class="m">hedge oranı %${(w.hedge_ratio*100).toFixed(0)}</span><span class="r num">Short ${usd(w.short_usd)}</span></div>
+  <div class="legs"><div><h4>🎯 Ana yön (${w.major||"-"})</h4>${maj.map(leg).join("")||'<span class="m">-</span>'}</div><div><h4>🛡️ Sigorta</h4>${hed.map(leg).join("")||'<span class="m">Yok, tek yönlü</span>'}</div></div></div>`}).join("");
+ return h}
+
+/* ---------------- HABERLER */
+function newsItem(n){
+ let ic,cls,txt;
+ if(n.type=="oran"){ic="📊";cls="O";txt=`<b>${esc(n.coin)}</b> ${esc(n.verb)}`}
+ else if(n.type=="sistem"){ic="🐋";cls="O";txt=`Balina <b>#${n.rank}</b> <span class="m">${short(n.addr)}</span> · ${esc(n.verb)}`}
+ else{ic=n.hedge?"🛡️":n.kind=="close"?"💰":n.side=="LONG"?"🟢":"🔴";cls=n.hedge?"H":n.side=="LONG"?"L":"S";
+  txt=`Balina <b>#${n.rank}</b> · <b>${esc(n.coin)}</b> <span class="amt ${n.side=="LONG"?"g":"r"}">${usd(n.usd)}</span> ${esc(n.verb)}${n.px?` <span class="m">@ ${px(n.px)}</span>`:""}`;
+  if(n.kind=="close"&&n.pnl)txt+=` · <b class="${n.pnl>=0?"g":"r"}">${n.pnl>=0?"kâr":"zarar"} ${usd(n.pnl)}</b>`;
+  if(n.hedge)txt+=` <span class="tag">hedge olabilir</span>`}
+ return `<div class="nw ${n.big?"big":""}"><div class="ic ${cls}">${ic}</div><div class="bd"><div class="t"><span>${n.big?(n.type=="oran"?"🚨 SERT DEĞİŞİM · ":"🚨 DEV İŞLEM · "):""}${clock(n.t)}</span><span>${ago(n.t)}</span></div><div>${txt}</div></div></div>`}
+function rNews(){
+ const coins=[...new Set(D.news.map(n=>n.coin).filter(Boolean))].sort();
+ let h=`<div class="tools">${[["all","Tümü"],["big","🚨 Dev"],["open","🟢 Açılan"],["close","💰 Kapanan"],["hedge","🛡️ Hedge"],["oran","📊 Oran"]].map(([k,v])=>`<button class="chip ${nf==k?"on":""}" onclick="nf='${k}';render()">${v}</button>`).join("")}
+ <select class="chip" onchange="nc=this.value;render()"><option value="">Tüm coinler</option>${coins.map(c=>`<option ${c==nc?"selected":""}>${esc(c)}</option>`).join("")}</select></div>`;
+ const f={all:()=>1,big:n=>n.big,open:n=>n.kind=="open"||n.kind=="flip",close:n=>n.kind=="close",hedge:n=>n.hedge,oran:n=>n.type=="oran"}[nf];
+ const ns=D.news.filter(n=>(!nc||n.coin==nc)&&f(n));
+ if(!ns.length)return h+`<div class="empty">Bu filtrede haber yok.<br><small>Haberler ${usd(D.config?.MIN_NEWS_USD||25e4)} ve üstü işlemlerden oluşur.</small></div>`;
+ let last="";for(const n of ns){const d=dayName(n.t);if(d!=last){h+=`<div class="day">${d}</div>`;last=d}h+=newsItem(n)}
+ return h}
+
+/* ---------------- BALİNALAR */
+function rWhales(){
+ return `<div class="sec" style="margin-top:4px"><h2>Takip edilen balinalar</h2><span>aylık getiriye göre</span></div>`+D.whales.map(w=>{
+  const t=(w.long_usd+w.short_usd)||1;
+  return `<div class="card wh"><div class="h"><div class="rank">#${w.rank}</div><div style="flex:1;min-width:0"><div class="nm">${esc(w.name)||"İsimsiz balina"}</div><a href="https://hypurrscan.io/address/${w.addr}" target="_blank" rel="noopener">${short(w.addr)} ↗</a></div>${w.pos.length?`<span class="pill ${w.hedge_type=="Tam hedge"?"H":w.hedge_type=="Kısmi hedge"?"Y":w.major=="LONG"?"L":"S"}">${w.hedge_type=="Tek yönlü"?(w.major=="LONG"?"Long yönlü":"Short yönlü"):w.hedge_type}</span>`:""}</div>
+  <div class="stats"><div>Hesap<b class="num">${usd(w.av)}</b></div><div>Aylık<b class="num ${w.month_roi>=0?"g":"r"}">%${sg(w.month_roi)}${Math.abs(w.month_roi*100).toFixed(1)}</b></div><div>Haftalık<b class="num ${w.week_roi>=0?"g":"r"}">%${sg(w.week_roi)}${Math.abs(w.week_roi*100).toFixed(1)}</b></div><div>Tüm zaman<b class="num">${usd(w.alltime_pnl)}</b></div><div>Pozisyon<b class="num">${usd(w.long_usd+w.short_usd)}</b></div><div>Kaldıraç<b class="num">${w.exposure}x</b></div></div>
+  ${w.pos.length?`<div class="thin"><i class="l" style="width:${w.long_usd/t*100}%"></i><i class="s" style="width:${w.short_usd/t*100}%"></i></div>`+w.pos.map(p=>`<div class="row">${av(p.coin,1)}<span class="am">${esc(p.coin)}${p.is_hedge?'<span class="tag">hedge</span>':""}</span><span class="sd ${p.side=="LONG"?"g":"r"}">${p.side}</span><span class="pn num" style="width:62px">${usd(p.usd)}</span><span class="lv">${p.lev||"-"}x</span><span class="pn num ${p.upnl>=0?"g":"r"}">${spnl(p.upnl)}</span></div>`).join(""):`<div class="m" style="font-size:13px">Şu an açık pozisyonu yok</div>`}</div>`}).join("")}
+
+/* ---------------- REHBER */
+function rHelp(){return `<div class="card help">
+<h3>🐋 Bu site ne?</h3>Hyperliquid borsasındaki en başarılı ${D?.whale_count||20} büyük hesabın ("balina") pozisyonlarını gösterir. Hyperliquid'de herkesin pozisyonu herkese açık olduğu için balinaların ne yaptığını gerçekten görebiliyoruz. Site işlem açmaz, sadece gösterir.
+<h3>Balinalar nasıl seçiliyor?</h3>Hesabında en az 1M$ olan, tüm zamanlarda en az 1M$ kazanmış ve son ayda kârda olan hesaplar. Ayda %200'den fazla kazanan "şanslı kumarbazlar" ve piyasa yapıcı botlar elenir. Liste 6 saatte bir yenilenir.
+<h3>Yeşil/kırmızı çubuk</h3><b class="g">%95</b> | <b class="r">%5</b> = o coine balinaların koyduğu paranın %95'i long tarafında. Altında kaç balinanın long, kaçının short olduğu da yazar. <b>Para ve balina sayısı aynı yönü gösteriyorsa</b> sinyal daha güçlüdür, çünkü %95'i tek bir dev balina da yapıyor olabilir.
+<h3>🛡️ Hedge'ler çıkarılınca</h3>Balinaların sigorta amaçlı açtığı ters pozisyonlar çıkarıldıktan sonraki gerçek yön. Çubuk %60 LONG gösterip hedge satırı %90 LONG diyorsa, shortların çoğu sigortadır ve balinalar aslında long düşünüyor demektir. Ayrıntılar Hedge sekmesinde.
+<h3>Etiketler</h3><span class="pill L">Güçlü LONG</span> hedge hariç paranın en az %80'i long, balina sayısı da aynı yönde ve en az 3 balina var.<br><span class="pill L">LONG ağırlıklı</span> hedge hariç paranın en az %65'i long.<br><span class="pill N">Kararsız</span> balinalar bölünmüş.
+<h3>Ortalama giriş</h3>Balinaların o pozisyona girdiği ortalama fiyat. Fiyat girişten %8'den fazla uzaklaştıysa "geç kalınmış olabilir" uyarısı çıkar.
+<h3>Haberler</h3>${usd(D?.config?.MIN_NEWS_USD||25e4)} ve üstü işlemler gösterilir. 🚨 = ${usd(D?.config?.BIG_NEWS_USD||5e6)} ve üstü dev işlemler. 🛡️ "hedge olabilir" = balinanın ana yönünün tersine açılmış işlem.
+<h3>⚠️ Unutma</h3>Veri yaklaşık 10–20 dakikada bir yenilenir. Balinalar da yanılır, başka borsalarda göremediğimiz pozisyonları olabilir. Bu site yatırım tavsiyesi değildir. Kaldıraçlı işlemde paranın tamamını kaybedebilirsin.</div>`}
+
+function render(anim){
+ if(!D)return;
+ const age=Date.now()-D.updated;
+ $("#live").innerHTML=D.updated?`<span class="pulse ${age>45*60e3?"old":""}"></span>${ago(D.updated)}`:"veri yok";
+ $("#sub").textContent=D.updated?`${D.whale_count} balina · ${clock(D.updated)} güncellendi`:"Hyperliquid balinaları";
+ let h="";
+ if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
+ if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
+ else h+=({coin:rCoins,hedge:rHedge,news:rNews,whale:rWhales,help:rHelp}[tab]||rCoins)();
+ const m=$("#main");m.innerHTML=h;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
+
+async function load(){try{const r=await fetch("data.json?"+Date.now(),{cache:"no-store"});D=await r.json();render()}catch(e){$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}}
+async function livePrices(){try{const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids"}'});const j=await r.json();for(const k in j)live[k]=+j[k];if(tab=="coin")render()}catch(e){}}
+tabs();load().then(livePrices);
+setInterval(load,120e3);setInterval(livePrices,30e3);setInterval(()=>D&&render(),60e3);
+</script>
+</body>
+</html>
