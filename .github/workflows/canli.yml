@@ -1,0 +1,68 @@
+name: Balina canlı veri
+
+# 5 dakikada bir veri çeken kesintisiz döngü.
+# GitHub bir işi en fazla 6 saat çalıştırır: döngü 5,5 saat sonra kendini yeniden başlatır.
+# Zamanlanmış iş sadece yedek: zincir bir şekilde koparsa 2 saatte bir yeniden başlatır.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */2 * * *"
+  push:
+    branches: [main]
+    paths: ["scripts/**", ".github/workflows/canli.yml"]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: balina-canli
+  cancel-in-progress: false
+
+jobs:
+  dongu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Eski önbellekteki durumu al (ilk geçiş için)
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: balina-state-yok
+          restore-keys: balina-state-
+
+      - name: Önceki durumu "veri" dalından al
+        run: |
+          mkdir -p state site
+          if git ls-remote --exit-code origin veri >/dev/null 2>&1; then
+            git fetch -q --depth 1 origin veri
+            git show origin/veri:state.json > state/state.json.yeni && mv state/state.json.yeni state/state.json || true
+            git show origin/veri:son_data.json > state/son_data.json.yeni && mv state/son_data.json.yeni state/son_data.json || true
+          fi
+
+      - name: 5 dakikada bir tara ve yayınla (5,5 saat)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          end=$(( $(date +%s) + 330 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            start=$(date +%s)
+            python scripts/guncelle.py || echo "tarama hatası"
+            bash scripts/yayinla.sh || echo "yayın hatası"
+            took=$(( $(date +%s) - start ))
+            wait=$(( 300 - took )); [ "$wait" -lt 30 ] && wait=30
+            sleep "$wait"
+          done
+
+      - name: Zinciri devam ettir
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run canli.yml -R "${{ github.repository }}" --ref main

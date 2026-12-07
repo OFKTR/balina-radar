@@ -362,15 +362,22 @@ function render(anim){
  $("#live").innerHTML=D.updated?`<span class="pulse ${age>45*60e3?"old":""}"></span>${ago(D.updated)}`:"veri yok";
  $("#sub").textContent=D.updated?`${D.whale_count} balina · ${clock(D.updated)} güncellendi`:"Hyperliquid balinaları";
  let h="";
+ if(D.updated&&age>40*60e3&&tab!="help")h+=`<div class="err">⏳ Veri ${ago(D.updated)} güncellendi. Normalde 5 dakikada bir yenilenir, birazdan gelmesi lazım.</div>`;
  if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
  else h+=({sig:rSig,coin:rCoins,hedge:rHedge,news:rNews,whale:rWhales,help:rHelp}[tab]||rSig)();
  const m=$("#main");m.innerHTML=h;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
 
-async function load(){try{const r=await fetch("data.json?"+Date.now(),{cache:"no-store"});D=await r.json();render()}catch(e){$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}}
+// Veri "veri" dalından okunur (5 dakikada bir güncellenir). Olmazsa sitedeki kopya denenir.
+const OWNER=location.hostname.split(".")[0],REPO=location.pathname.split("/").filter(Boolean)[0]||"balina-radar";
+const SRC=[`https://raw.githubusercontent.com/${OWNER}/${REPO}/veri/data.json`,"data.json"];
+async function load(){
+ for(const u of SRC){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();
+  if(!D||(j.updated||0)>=(D.updated||0))D=j;render();return}catch(e){}}
+ if(!D)$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}
 async function livePrices(){try{const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids"}'});const j=await r.json();for(const k in j)live[k]=+j[k];if(tab=="coin"||tab=="sig")render()}catch(e){}}
 tabs();load().then(livePrices);
-setInterval(load,120e3);setInterval(livePrices,30e3);setInterval(()=>D&&render(),60e3);
+setInterval(load,60e3);setInterval(livePrices,30e3);setInterval(()=>D&&render(),60e3);
 </script>
 </body>
 </html>

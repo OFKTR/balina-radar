@@ -1,70 +1,33 @@
-name: Balina verisini güncelle
+name: Siteyi yayınla
 
+# Sadece sayfanın kendisini (index.html) yayınlar.
+# Veri ayrı: "Balina canlı veri" işi 5 dakikada bir "veri" dalına yazar, sayfa oradan okur.
 on:
-  schedule:
-    - cron: "*/10 * * * *"     # 10 dakikada bir (GitHub bazen 5-20 dk geciktirebilir)
-  workflow_dispatch:            # Actions sekmesinden elle çalıştırma butonu
   push:
     branches: [main]
+    paths: ["site/**", ".github/workflows/guncelle.yml"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
 concurrency:
-  group: balina
-  cancel-in-progress: false
+  group: pages
+  cancel-in-progress: true
 
 jobs:
-  guncelle:
+  yayinla:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Önceki durumu geri yükle
-        uses: actions/cache/restore@v4
-        with:
-          path: state
-          key: balina-state-${{ github.run_id }}
-          restore-keys: balina-state-
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Balinaları tara
-        run: python scripts/guncelle.py
-
-      - name: Durumu kaydet
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: state
-          key: balina-state-${{ github.run_id }}
-
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v4
-
-      # GitHub, 60 gün hiç değişiklik olmayan depolarda zamanlanmış işleri kapatır.
-      # Bu adım ayda bir küçük bir dosya güncelleyerek sitenin durmasını engeller.
-      - name: Canlı tut
-        run: |
-          last=$(git log -1 --format=%ct)
-          now=$(date +%s)
-          if [ $((now - last)) -gt 2592000 ]; then
-            date -u > .github/canli-tut.txt
-            git config user.name "balina-radari"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add .github/canli-tut.txt
-            git commit -m "canlı tut"
-            git push
-          fi
