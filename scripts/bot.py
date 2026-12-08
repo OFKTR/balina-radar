@@ -132,11 +132,18 @@ class Real:
         meta = self.info.meta()
         self.meta = {u["name"]: u for u in meta["universe"]}
         self._state = None
+        self._eq = None
+        try:
+            self.mode = G.post_info({"type": "userAbstraction", "user": self.addr})
+        except Exception:
+            self.mode = None
+        self.unified = isinstance(self.mode, str) and self.mode != "disabled" and self.mode != "default"
 
     # ---- yardımcılar
     def _st(self, fresh=False):
         if fresh or self._state is None:
             self._state = self.info.user_state(self.addr)
+            self._eq = None
         return self._state
 
     def szd(self, coin):
@@ -164,8 +171,47 @@ class Real:
         return float(m.get("maxLeverage", 0)) if m and not m.get("isDelisted") else 0
 
     def equity(self):
-        v = float(self._st()["marginSummary"]["accountValue"])
-        return v
+        """Toplam hesap değeri. Birleşik hesapta USDC spot tarafında durur, perps alanı 0 görünür."""
+        if self._eq is not None and self._state is not None:
+            return self._eq
+        st = self._st()
+        perp = float(st["marginSummary"]["accountValue"])
+        if not self.unified:
+            self._eq = perp
+            return perp
+        usdc = 0.0
+        try:
+            sp = G.post_info({"type": "spotClearinghouseState", "user": self.addr})
+            usdc = sum(float(b["total"]) for b in sp.get("balances", []) if b["coin"] == "USDC")
+        except Exception:
+            pass
+        upnl = sum(float(ap["position"].get("unrealizedPnl") or 0) for ap in st.get("assetPositions", []))
+        iso = sum(float(ap["position"].get("marginUsed") or 0) for ap in st.get("assetPositions", [])
+                  if (ap["position"].get("leverage") or {}).get("type") == "isolated")
+        # İzole marjin USDC'den düşülüp pozisyona ayrılıyorsa: usdc + izole marjin (k/z dahil).
+        # Düşülmüyorsa: usdc + k/z. İkisinden büyüğünü değil, mantıklı olanı seçmek için kayıt tutuyoruz.
+        a = usdc + perp
+        b = usdc + upnl
+        c = usdc + iso
+        self.raw = {"usdc": round(usdc, 4), "perp_av": round(perp, 4), "upnl": round(upnl, 4), "iso_margin": round(iso, 4),
+                    "a": round(a, 4), "b": round(b, 4), "c": round(c, 4)}
+        print("    hesap ham:", self.raw)
+        # pozisyon yoksa hepsi aynı; pozisyon varken en tutarlı olanı: portföy geçmişinin son değeri
+        val = a
+        try:
+            pf = G.post_info({"type": "portfolio", "user": self.addr})
+            per = {k: v for k, v in pf} if isinstance(pf, list) else {}
+            h = (per.get("day") or {}).get("accountValueHistory") or []
+            if h and now_ms() - int(h[-1][0]) < 20 * 60_000:
+                pv = float(h[-1][1])
+                self.raw["portfolio"] = pv
+                # anlık k/z farkını ekle (portföy değeri birkaç dakika gecikebilir)
+                val = pv if abs(pv - a) > 0.5 and abs(pv - b) > 0.5 and abs(pv - c) > 0.5 else \
+                    min((a, b, c), key=lambda x: abs(x - pv))
+        except Exception:
+            pass
+        self._eq = val
+        return val
 
     def exchange_size(self, coin):
         for ap in self._st().get("assetPositions", []):
@@ -194,7 +240,7 @@ class Real:
                 fill = float(s["filled"]["avgPx"]); sz = float(s["filled"]["totalSz"])
         if fill is None:
             raise RuntimeError(f"emir dolmadı: {sts}")
-        self._state = None
+        self._state = None; self._eq = None
         return fill, sz
 
     def reduce(self, coin, pos, sz, px, at_px=None):
@@ -206,7 +252,7 @@ class Real:
         for s in sts:
             if isinstance(s, dict) and "filled" in s:
                 fill = float(s["filled"]["avgPx"]); sz = float(s["filled"]["totalSz"])
-        self._state = None
+        self._state = None; self._eq = None
         pnl = sz * (fill - pos["entry"]) * sgn(pos["side"]) - sz * fill * FEE
         return fill, pnl
 
@@ -594,18 +640,32 @@ def main():
                     rb["equity"] = be.equity()
                 real_status = "aktif" if cfg["mod"] == "gercek" else cfg["mod"]
                 if be.equity() < 1:
-                    errors.append("Hyperliquid Perps bakiyesi 0 görünüyor. USDC'yi Spot'tan Perps'e aktar.")
+                    errors.append("Hyperliquid hesap bakiyesi 0 görünüyor. USDC yatırıldı mı?")
+                pub_raw = getattr(be, "raw", None)
+                if pub_raw:
+                    st["real_raw"] = pub_raw
+                st["real_mode"] = be.mode
             except Exception as e:
                 traceback.print_exc(); errors.append(f"gerçek hesap: {e}"); real_status = "hata"
         else:
             real_status = "anahtar_yok"
             if cfg["mod"] == "gercek":
                 errors.append("Gerçek mod açık ama GitHub'a HL_ADDRESS / HL_AGENT_KEY eklenmemiş.")
+    elif os.environ.get("HL_AGENT_KEY") and os.environ.get("HL_ADDRESS"):
+        # gerçek mod kapalı: sadece bağlantıyı ve bakiyeyi oku, işlem yok
+        try:
+            be = Real({"positions": {}}, mids)
+            st["real_equity"] = round(be.equity(), 2)
+            st["real_raw"], st["real_mode"] = getattr(be, "raw", None), be.mode
+            real_status = "bagli_bekliyor"
+        except Exception as e:
+            traceback.print_exc(); errors.append(f"gerçek hesaba bağlanılamadı: {e}"); real_status = "hata"
 
     os.makedirs(os.path.dirname(BOT_STATE), exist_ok=True)
     with open(BOT_STATE, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False)
     pub = {"updated": t0, "mod": cfg["mod"], "real_status": real_status, "errors": errors,
+           "real_account": {"mode": st.get("real_mode"), "raw": st.get("real_raw"), "equity": st.get("real_equity")},
            "cfg": {k: cfg[k] for k in DEFAULTS},
            "books": {n: summarize(b, mids) for n, b in st["books"].items()},
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"),

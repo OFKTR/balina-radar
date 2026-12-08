@@ -262,7 +262,7 @@ function rBot(){
  const books=BOT.books||{},has=n=>books[n];
  if(!bookSel)bookSel=has("gercek")?"gercek":"sanal";
  const b=books[bookSel]||{},cfg=BOT.cfg||{};
- const st={kapali:["N","Gerçek işlem kapalı"],aktif:["L","🔴 GERÇEK PARA – AKTİF"],anahtar_yok:["Y","Anahtar eklenmemiş"],hata:["S","Hata var"],hepsini_kapat:["S","ACİL KAPAT modu"]}[BOT.real_status]||["N",BOT.real_status];
+ const st={bagli_bekliyor:["Y",`Hesap bağlı · $${(BOT.real_account?.equity??0).toFixed(2)} · gerçek mod kapalı`],kapali:["N","Gerçek işlem kapalı"],aktif:["L","🔴 GERÇEK PARA – AKTİF"],anahtar_yok:["Y","Anahtar eklenmemiş"],hata:["S","Hata var"],hepsini_kapat:["S","ACİL KAPAT modu"]}[BOT.real_status]||["N",BOT.real_status];
  let h=`<div class="card"><div style="display:flex;align-items:center;gap:10px"><div class="logo" style="width:40px;height:40px">🤖</div><div style="flex:1"><div class="nm" style="font-weight:800;font-size:17px">Balina Botu</div><div class="m" style="font-size:12px">Hyperliquid · ${ago(BOT.updated)}</div></div><span class="pill ${st[0]}">${st[1]}</span></div>
  ${(BOT.errors||[]).map(e=>`<div class="warn">⚠️ <span>${esc(e)}</span></div>`).join("")}
  <div class="tools" style="margin:12px 0 0">${["gercek","sanal"].filter(has).map(n=>`<button class="chip ${bookSel==n?"on":""}" onclick="bookSel='${n}';render()">${n=="gercek"?"💵 Gerçek hesap":"🧪 Sanal (karne)"}</button>`).join("")}</div>
