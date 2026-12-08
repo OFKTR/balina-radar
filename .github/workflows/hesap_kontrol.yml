@@ -1,0 +1,49 @@
+name: Hesap kontrol (elle, işlem yapmaz)
+on: workflow_dispatch
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q hyperliquid-python-sdk
+      - name: Hesabı oku (sadece okuma, emir yok)
+        env:
+          HL_ADDRESS: ${{ secrets.HL_ADDRESS }}
+          HL_AGENT_KEY: ${{ secrets.HL_AGENT_KEY }}
+        run: |
+          python - <<'PY'
+          import os, json, requests, eth_account
+          a = (os.environ.get("HL_ADDRESS") or "").strip()
+          k = (os.environ.get("HL_AGENT_KEY") or "").strip()
+          print("HL_ADDRESS var mı:", bool(a), "| uzunluk", len(a), "| 0x ile başlıyor:", a.lower().startswith("0x"))
+          print("HL_AGENT_KEY var mı:", bool(k), "| uzunluk", len(k))
+          ag = None
+          try:
+              ag = eth_account.Account.from_key(k).address.lower()
+              print("API cüzdanı adresi (anahtardan):", ag[:8] + "…" + ag[-4:])
+          except Exception as e:
+              print("!!! API anahtarı geçersiz:", type(e).__name__)
+          if ag and a and ag == a.lower():
+              print("!!! HL_ADDRESS olarak API cüzdanının adresi girilmiş. Kendi hesap adresin olmalı.")
+          U = "https://api.hyperliquid.xyz/info"
+          q = lambda p: requests.post(U, json=p, timeout=20).json()
+          if a:
+              a = a.lower()
+              print("Hesap:", a[:8] + "…" + a[-4:])
+              try:
+                  agents = q({"type": "extraAgents", "user": a})
+                  print("Onaylı API cüzdanları:", [(x.get("name"), x["address"][:8], x.get("validUntil")) for x in agents])
+                  print("Bizim API cüzdanı onaylı mı:", any(x["address"].lower() == ag for x in agents) if ag else "?")
+              except Exception as e:
+                  print("extraAgents:", e)
+              try:
+                  print("Hesap modu:", q({"type": "userAbstraction", "user": a}))
+              except Exception as e:
+                  print("userAbstraction:", e)
+              cs = q({"type": "clearinghouseState", "user": a})
+              print("Perps marginSummary:", cs.get("marginSummary"))
+              print("Perps withdrawable:", cs.get("withdrawable"), "| açık pozisyon:", len(cs.get("assetPositions", [])))
+              ss = q({"type": "spotClearinghouseState", "user": a})
+              print("Spot bakiyeler:", [(b["coin"], b["total"], b.get("hold")) for b in ss.get("balances", [])])
+          PY
