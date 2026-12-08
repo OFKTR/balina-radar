@@ -43,7 +43,7 @@ DEFAULTS = {
     "islem_max_kayip_yuzde": 6,      # stop olursa sermayenin en fazla yüzde kaçı gider
     "min_skor": 60,                  # coinin fırsat skoru en az bu olmalı
     "gec_kalma_yuzde": 2,            # fiyat balinaların giriş fiyatından bu kadar kaçtıysa girme
-    "giris_gecerlilik_dk": 45,       # toplu giriş görüldükten sonra en geç kaç dakika içinde girilir
+    "giris_gecerlilik_dk": 45,       # toplu giriş görüldükten sonra en geç kaç dakika içinde girilir (0 = sınırsız)
     "kar_al": [[1.0, 30], [2.0, 30]],  # [stop mesafesinin kaç katı, pozisyonun yüzde kaçı]
     "iz_stop_kat": 1.5,              # son kısım: zirveden stop mesafesinin 1,5 katı geri gelirse kapat
     "balina_takip": True,            # balinalar azalttıkça aynı oranda azalt
@@ -522,7 +522,8 @@ def find_entries(book, coins, mids, cfg, st, t0):
             continue
         key = coin + fr["side"]
         first = st["seen"].setdefault(key, t0)
-        if t0 - first > cfg["giris_gecerlilik_dk"] * 60_000:
+        lim = cfg.get("giris_gecerlilik_dk") or 0                    # 0 = süre sınırı yok
+        if lim > 0 and t0 - first > lim * 60_000:
             continue                                                  # geç kaldık
         if book.setdefault("used", {}).get(key) == first:
             continue                                                  # bu toplu girişi zaten kullandık
