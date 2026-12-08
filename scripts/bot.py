@@ -58,8 +58,10 @@ DEFAULTS = {
     "sikisma_filtresi": True,        # fiyat balinaların tersine %5+ gitmiş ve açık pozisyon artıyorsa girme
     # --- çoğunluk modu: toplu giriş beklemeden, taze bir çoğunluğa katıl (ör. 4-1, 5-2, 6-1)
     "cogunluk_modu": True,
-    "cogunluk_min_balina": 4,        # çoğunluk tarafında en az bu kadar balina
-    "cogunluk_oran": 2.5,            # çoğunluk / azınlık en az bu oran (5-2 = 2.5)
+    "cogunluk_min_balina": 1,        # çoğunluk tarafında en az bu kadar balina (1-0, 2-1, 2-0 de olur)
+    "cogunluk_oran": 2,              # çoğunluk / azınlık en az bu oran (2-1 = 2; karşı taraf 0 ise her zaman geçer)
+    "cogunluk_min_usd": 300_000,     # çoğunluk tarafında en az bu kadar para (küçük oyuncuları sayma)
+    "az_balina_kucult": True,        # 1 balina: %60, 2 balina: %80, 3+: tam büyüklük
     "cogunluk_gec_kalma": 4,         # fiyat çoğunluğun ortalama girişinden bu kadar kârdaysa geç kalınmış say
     # --- dönüş modu: yorgun çoğunluk kâr alırken azınlıkta yeni girenlerle ters yöne gir
     "donus_modu": False,
@@ -560,10 +562,12 @@ def find_entries(book, coins, mids, cfg, st, t0):
         cand = None
         if cfg["cogunluk_modu"] and ev["phase"] == "taze çoğunluk" and c.get("sig_side") == ev["side"] \
                 and ev["n"] >= cfg["cogunluk_min_balina"] and ev["n"] >= cfg["cogunluk_oran"] * max(ev["against"], 0.4) \
-                and c.get("score", 0) >= cfg["min_skor"]:
+                and c.get("score", 0) >= cfg["min_skor"] \
+                and (c["long_usd"] if ev["side"] == "LONG" else c["short_usd"]) >= cfg.get("cogunluk_min_usd", 0):
+            boy = min(1.0, 0.4 + 0.2 * ev["n"]) if cfg.get("az_balina_kucult", True) else 1.0
             cand = {"side": ev["side"], "whales": ev["n"], "against": ev["against"], "addrs": ev["addrs"],
                     "usd": round(c["long_usd"] if ev["side"] == "LONG" else c["short_usd"]),
-                    "avg_px": ev.get("entry"), "mode": "çoğunluk", "boyut": 1.0}
+                    "avg_px": ev.get("entry"), "mode": "çoğunluk", "boyut": boy}
         elif cfg["donus_modu"] and ev["phase"] == "dönüş başlıyor" and ev.get("min_addrs"):
             opp = "SHORT" if ev["side"] == "LONG" else "LONG"
             cand = {"side": opp, "whales": ev["new_min"], "against": ev["n"], "addrs": ev["min_addrs"],

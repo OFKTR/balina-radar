@@ -50,9 +50,9 @@ CONFIG = {
     "FILL_CHECK_CANDIDATES": 50,      # işlem karnesi çıkarılacak aday sayısı
     "MIN_PROFIT_FACTOR": 1.0,         # kâr faktörü bunun altındaysa (zarar ettiren balina) listeye alma
     "MIN_CLOSES_FOR_PF": 10,          # karne için en az bu kadar kapanmış işlem olsun
-    "FRESH_HOURS": 2,                 # "toplu giriş" penceresi (saat)
-    "FRESH_MIN_WHALES": 3,            # en az bu kadar farklı balina aynı yöne girmiş olmalı
-    "FRESH_MIN_USD": 1_500_000,       # toplam en az bu kadar para
+    "FRESH_HOURS": 12,                # "toplu giriş" penceresi (saat): balinalar dakikalar/saatler arayla girebilir
+    "FRESH_MIN_WHALES": 2,            # en az bu kadar farklı balina aynı yöne girmiş olmalı
+    "FRESH_MIN_USD": 1_000_000,       # toplam en az bu kadar para
     "FRESH_MIN_WHALE_USD": 100_000,   # bir balinanın sayılması için en az bu kadar girmesi gerekir
     "MANUAL_WHALES": [],
     "MIN_NEWS_USD": 250_000,
@@ -942,7 +942,7 @@ def run():
         row["fresh"] = best
         score, sside, parts, notes = opportunity(row)
         row.update({"score": score, "sig_side": sside, "parts": parts, "notes": notes})
-        if best and best["trigger"] and t0 - st.setdefault("last_fresh", {}).get(c + best["side"], 0) > 3 * H:
+        if best and best["trigger"] and t0 - st.setdefault("last_fresh", {}).get(c + best["side"], 0) > C["FRESH_HOURS"] * H:
             st["last_fresh"][c + best["side"]] = t0
             st["news"].append({"t": t0, "type": "toplu", "coin": c, "side": best["side"],
                                "verb": f"TOPLU GİRİŞ: {best['whales']} balina son {C['FRESH_HOURS']} saatte "
