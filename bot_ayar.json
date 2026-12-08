@@ -1,6 +1,6 @@
 {
   "mod": "gercek",
-  "sermaye": 98.62,
+  "sermaye": 100,
   "max_pozisyon": 4,
   "marjin_yuzde": 20,
   "min_kaldirac": 2,
