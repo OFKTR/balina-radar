@@ -29,7 +29,11 @@ CONFIG = {
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
-    "CANDIDATES_TO_CHECK": 160,       # uzun dönem geçmişi incelenecek aday sayısı
+    "CANDIDATES_TO_CHECK": 500,       # uzun dönem geçmişi incelenecek aday sayısı (hepsi)
+    "PER_RUN_HISTORY": 60,            # her turda en fazla bu kadar adayın geçmişi çekilir (hafıza 24 saat)
+    "PER_RUN_FILLS": 12,              # her turda en fazla bu kadar adayın işlem karnesi çekilir
+    "CACHE_HOURS": 24,
+    "MIN_ACTIVE_CLOSES": 3,           # son 30 günde en az bu kadar işlem kapatmış ya da şu an pozisyonu olmalı
     "HIGH_MONTH_ROI": 0.60,           # bu ay bundan fazla kazanan ancak "kanıtlanmış"sa kabul edilir
     "PROVEN_DAYS": 365,               # kanıtlanmış: en az 1 yıllık geçmiş
     "PROVEN_MONTHS": 10,              # ... en az 10 aktif ay
@@ -43,7 +47,7 @@ CONFIG = {
     "MIN_WEEK_ROI": -0.10,
     "MAX_VOLUME_RATIO": 150,
     "MIN_CONSISTENCY": 0.45,          # 30 günün en az %45'i kârlı kapanmış olsun
-    "FILL_CHECK_CANDIDATES": 35,      # işlem karnesi çıkarılacak aday sayısı
+    "FILL_CHECK_CANDIDATES": 50,      # işlem karnesi çıkarılacak aday sayısı
     "MIN_PROFIT_FACTOR": 1.0,         # kâr faktörü bunun altındaysa (zarar ettiren balina) listeye alma
     "MIN_CLOSES_FOR_PF": 10,          # karne için en az bu kadar kapanmış işlem olsun
     "FRESH_HOURS": 2,                 # "toplu giriş" penceresi (saat)
@@ -206,7 +210,7 @@ def trade_record(addr):
             "fills_capped": isinstance(fills, list) and len(fills) >= 2000}
 
 
-def pick_whales(errors):
+def pick_whales(errors, st):
     data = get_json(LEADERBOARD_URL)
     rows = data.get("leaderboardRows", data if isinstance(data, list) else [])
     cands = []
@@ -231,13 +235,34 @@ def pick_whales(errors):
                       "pre": min(ap / av, 10) * 0.5 + max(-0.2, min(mr, 1.0)) * 0.5})
     cands.sort(key=lambda x: -x["pre"])
     checked = []
+    cache = st.setdefault("cand_cache", {})
+    ttl = C["CACHE_HOURS"] * 3600_000
+    tnow = now_ms()
+    for k in [k for k, v in cache.items() if tnow - v.get("_t", 0) > 2 * ttl]:
+        del cache[k]
+    fetched = 0
+    complete = True
     for c in cands[:C["CANDIDATES_TO_CHECK"]]:
-        try:
-            c.update(history_from_portfolio(c["addr"]))
-        except Exception as e:
-            errors.append(f"geçmiş {c['addr'][:8]}: {e}")
-            continue
-        sleep(1.2)                                       # API limiti
+        ce = cache.get(c["addr"], {})
+        if ce.get("hist") and tnow - ce.get("_th", 0) < ttl:
+            c.update(ce["hist"])
+        else:
+            if fetched >= C["PER_RUN_HISTORY"]:
+                complete = False
+                if ce.get("hist"):
+                    c.update(ce["hist"])                 # eski ama var: şimdilik onu kullan
+                else:
+                    continue
+            else:
+                try:
+                    h = history_from_portfolio(c["addr"])
+                except Exception as e:
+                    errors.append(f"geçmiş {c['addr'][:8]}: {e}")
+                    continue
+                fetched += 1
+                cache.setdefault(c["addr"], {}).update({"hist": h, "_th": tnow, "_t": tnow})
+                c.update(h)
+                sleep(1.2)                               # API limiti
         # kanıtlanmış: uzun süredir, ayların çoğunda kazanan, büyük düşüş yaşamayan
         c["proven"] = (c["age_days"] >= C["PROVEN_DAYS"] and c["months"] >= C["PROVEN_MONTHS"]
                        and (c["month_ratio"] or 0) >= C["PROVEN_MONTH_RATIO"] and c["dd_all"] < C["PROVEN_MAX_DD"])
@@ -258,9 +283,21 @@ def pick_whales(errors):
         checked.append(c)
     # işlem karnesi: en iyi adayların kapanmış işlemleri (ağır sorgu, sınırlı sayıda)
     pool = sorted([c for c in checked if not c["reject"]], key=lambda x: -x["skill"])
+    fetched_f = 0
     for c in pool[:C["FILL_CHECK_CANDIDATES"]]:
+        ce = cache.setdefault(c["addr"], {"_t": tnow})
+        if ce.get("fills") and tnow - ce.get("_tf", 0) < ttl:
+            c.update(ce["fills"]); continue
+        if fetched_f >= C["PER_RUN_FILLS"]:
+            complete = False
+            if ce.get("fills"):
+                c.update(ce["fills"])
+            continue
         try:
-            c.update(trade_record(c["addr"]))
+            fr_ = trade_record(c["addr"])
+            ce.update({"fills": fr_, "_tf": tnow})
+            c.update(fr_)
+            fetched_f += 1
         except Exception as e:
             errors.append(f"karne {c['addr'][:8]}: {e}")
         sleep(4)
@@ -273,13 +310,16 @@ def pick_whales(errors):
             c["reject"].append(f"zarar ettiriyor (kâr faktörü {pf})")
         if c["n_pos"] > C["MAX_POSITIONS"]:
             c["reject"].append(f"robot hesap ({c['n_pos']} pozisyon)")
+        if "n_pos" in c and c.get("_has_fills", "closes" in c) and c["closes"] < C["MIN_ACTIVE_CLOSES"] and c["n_pos"] == 0 \
+                and c in pool[:C["FILL_CHECK_CANDIDATES"]] and cache.get(c["addr"], {}).get("fills"):
+            c["reject"].append("aktif değil (son 30 günde işlem yok)")
         if pf is not None and c["closes"] >= C["MIN_CLOSES_FOR_PF"]:
             c["skill"] = round(c["skill"] + min(max(pf - 1, -1), 2) * 0.05, 4)
-    good = sorted([c for c in checked if not c["reject"] and "pf" in c and c.get("closes") is not None
-                   and c in pool[:C["FILL_CHECK_CANDIDATES"]]], key=lambda x: -x["skill"])
+    good = sorted([c for c in checked if not c["reject"] and cache.get(c["addr"], {}).get("fills")],
+                  key=lambda x: -x["skill"])
     chosen = good[:C["WHALE_COUNT"]]
     if len(chosen) < C["WHALE_COUNT"]:
-        rest = [c for c in pool if c not in chosen and not c["reject"]]
+        rest = [c for c in pool if c not in chosen and not c["reject"] and cache.get(c["addr"], {}).get("fills")]
         chosen += rest[:C["WHALE_COUNT"] - len(chosen)]
     have = {c["addr"] for c in chosen}
     for addr in C["MANUAL_WHALES"]:
@@ -306,8 +346,9 @@ def pick_whales(errors):
             key = "ay içinde büyük düşüş" if key.startswith("ay içinde") else key
             key = "robot hesap" if key.startswith("robot") else key
             key = "zarar ettiriyor" if key.startswith("zarar") else key
+            key = "aktif değil" if key.startswith("aktif") else key
             reasons[key] = reasons.get(key, 0) + 1
-    return chosen, len(cands), len(checked), len(rej), reasons
+    return chosen, len(cands), len(checked), len(rej), reasons, complete
 
 
 # ============================================================ işlemler → haber + para akışı
@@ -499,18 +540,20 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 4:
+            or st.get("sel_v") != 5 or not st.get("sel_complete", True):
         try:
-            whales, n, nchk, nbad, why = pick_whales(errors)
+            whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
+            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 5
+            st["sel_complete"] = complete
             if whales:
                 old = {w["addr"] for w in st["whales"]}
                 for i, w in enumerate(whales, 1):
-                    if old and w["addr"] not in old:
+                    if old and complete and st.get("sel_complete_prev") and w["addr"] not in old:
                         st["news"].append({"t": t0, "type": "sistem", "rank": i, "addr": w["addr"],
                                            "verb": f"Listeye yeni balina girdi (aylık %{w['month_roi']*100:+.0f}, "
                                                    f"istikrar %{w['consistency']*100:.0f})"})
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 4
+                st["sel_v"] = 5
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
@@ -793,6 +836,7 @@ def run():
                     "full_hedge_whales": sum(1 for w in wout if w["hedge_ratio"] >= 0.8),
                     "btc_chg24": mkt.get("BTC", {}).get("chg24"),
                     "rejected": st.get("rejected"), "reject_why": st.get("reject_why"),
+                    "sel_complete": st.get("sel_complete"),
                     "flow24": sum(flow24.values())},
         "coins": coins, "whales": wout, "news": st["news"][:300],
         "signals": sorted(st["signals"], key=lambda s: -s["t"])[:150], "scorecard": summary,
