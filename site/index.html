@@ -3,33 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#070b12">
+<meta name="theme-color" content="#041a22">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Balina Radarı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐋</text></svg>">
 <style>
 :root{
- --bg:#070b12;--bg2:#0b111b;--card:#0f1622;--card2:#141d2b;--line:#1d2735;--line2:#273345;
- --txt:#eef3fa;--mut:#7f8da1;--mut2:#5d6a7d;
- --g:#2fd67b;--g2:#1fa85d;--gb:rgba(47,214,123,.12);
- --r:#ff5a5f;--r2:#d63c43;--rb:rgba(255,90,95,.12);
- --y:#ffc24b;--yb:rgba(255,194,75,.12);--b:#5b9dff;--bb:rgba(91,157,255,.12);--p:#a78bfa;--pb:rgba(167,139,250,.13);
- --rad:18px}
+ /* derin okyanus: abis, akıntı, köpük; long = biyolüminesans, short = mercan */
+ --bg:#041a22;--bg2:#06222c;--card:#082a35;--card2:#0c3442;--line:#124454;--line2:#1b5a6c;
+ --txt:#e4f3ef;--mut:#86aaae;--mut2:#5c8389;
+ --g:#3ee6b8;--g2:#1fb592;--gb:rgba(62,230,184,.12);
+ --r:#ff7b6b;--r2:#e0574a;--rb:rgba(255,123,107,.13);
+ --y:#f2c14e;--yb:rgba(242,193,78,.13);--b:#6cc7e8;--bb:rgba(108,199,232,.13);--p:#ab9ff6;--pb:rgba(171,159,246,.14);
+ --rad:20px;--disp:"Bricolage Grotesque",system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
-body{margin:0;color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;
- background:radial-gradient(1200px 500px at 80% -100px,#12305a55,transparent 60%),radial-gradient(900px 400px at -10% 10%,#1a3d2a33,transparent 60%),var(--bg);min-height:100vh}
+body{margin:0;color:var(--txt);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;
+ background:radial-gradient(900px 520px at 50% -160px,#0f5466 0%,transparent 70%),radial-gradient(700px 600px at 110% 40%,#08394622,transparent 70%),linear-gradient(180deg,#05202a 0%,#031219 100%) fixed;min-height:100vh}
+h1,h2,.nm,.kpi .v,.two .v,.mini .pc,.sc .v,.disp{font-family:var(--disp);letter-spacing:-.01em}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px;border-radius:8px}
 .num{font-variant-numeric:tabular-nums}
-header{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(7,11,18,.78);backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid rgba(255,255,255,.04)}
+header{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(4,26,34,.8);backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);border-bottom:1px solid rgba(255,255,255,.04)}
 .hd{display:flex;align-items:center;gap:10px;max-width:760px;margin:auto}
-.logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:19px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9);box-shadow:0 6px 18px #0ea5e944}
-.hd h1{margin:0;font-size:18px;font-weight:750;letter-spacing:-.2px;flex:1}
+.logo{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:18px;background:radial-gradient(circle,#0e4a5a 0 45%,#0a3542 46% 62%,#0e4a5a 63%);border:1px solid var(--line2)}
+.hd h1{margin:0;font-size:20px;font-weight:700;flex:1}
 .hd h1 small{display:block;font-size:11.5px;font-weight:500;color:var(--mut);letter-spacing:0}
 .live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);background:var(--card);border:1px solid var(--line);padding:5px 10px;border-radius:20px}
-.pulse{width:7px;height:7px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 #2fd67b88;animation:pl 2s infinite}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 #3ee6b888;animation:pl 2s infinite}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
 .pulse.old{background:var(--y);animation:none}
-@keyframes pl{70%{box-shadow:0 0 0 7px #2fd67b00}100%{box-shadow:0 0 0 0 #2fd67b00}}
+@keyframes pl{70%{box-shadow:0 0 0 7px #3ee6b800}100%{box-shadow:0 0 0 0 #3ee6b800}}
 main{max-width:760px;margin:auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(9,13,21,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
 .tabbar div{display:flex;max-width:620px;margin:auto}
@@ -38,13 +44,13 @@ main{max-width:760px;margin:auto;padding:14px 14px calc(96px + env(safe-area-ins
 .tabbar button.on{color:var(--txt)}
 .tabbar button.on svg{stroke:var(--b)}
 .g{color:var(--g)}.r{color:var(--r)}.m{color:var(--mut)}.y{color:var(--y)}.p{color:var(--p)}
-.card{background:linear-gradient(180deg,var(--card),#0d131e);border:1px solid var(--line);border-radius:var(--rad);padding:14px 15px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:15px 16px;margin-bottom:12px}
 .sec{display:flex;align-items:baseline;justify-content:space-between;margin:20px 4px 10px}
-.sec h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin:0}
+.sec h2{font-size:18px;font-weight:650;color:var(--txt);margin:0}
 .sec span{font-size:12px;color:var(--mut2)}
 /* hero */
 .hero{position:relative;overflow:hidden;padding:16px 16px 14px}
-.hero:before{content:"";position:absolute;inset:-1px;background:radial-gradient(400px 160px at 50% 110%,var(--glow,#2fd67b22),transparent 70%);pointer-events:none}
+.hero:before{content:"";position:absolute;inset:-1px;background:radial-gradient(400px 160px at 50% 110%,var(--glow,#3ee6b822),transparent 70%);pointer-events:none}
 .hero .ttl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-weight:600}
 .gauge{display:block;margin:6px auto 0;width:240px;max-width:100%}
 .hero .sub{text-align:center;font-size:12.5px;color:var(--mut);margin-top:10px;position:relative}
@@ -55,8 +61,8 @@ main{max-width:760px;margin:auto;padding:14px 14px calc(96px + env(safe-area-ins
 .strip{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;margin:0 -14px;padding-left:14px;padding-right:14px;scroll-snap-type:x mandatory;scroll-padding-left:14px;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
 .mini{flex:0 0 138px;scroll-snap-align:start;border-radius:16px;padding:11px 12px;border:1px solid var(--line);background:var(--card);cursor:pointer}
-.mini.L{background:linear-gradient(160deg,#103a26,var(--card) 70%);border-color:#1b5a3a}
-.mini.S{background:linear-gradient(160deg,#3d1519,var(--card) 70%);border-color:#5e2328}
+.mini.L{background:linear-gradient(160deg,#0d4a43,var(--card) 70%);border-color:#1f6e60}
+.mini.S{background:linear-gradient(160deg,#4a2027,var(--card) 70%);border-color:#7a3530}
 .mini .t{display:flex;align-items:center;gap:7px;font-weight:750}
 .mini .pc{font-size:22px;font-weight:800;margin-top:6px;letter-spacing:-.4px}
 .mini .s{font-size:11.5px;color:var(--mut)}
@@ -64,7 +70,7 @@ main{max-width:760px;margin:auto;padding:14px 14px calc(96px + env(safe-area-ins
 .tools{display:flex;gap:7px;overflow-x:auto;margin:0 -14px 12px;padding:0 14px;scrollbar-width:none}
 .tools::-webkit-scrollbar{display:none}
 .chip{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:22px;padding:7px 13px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}
-.chip.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,#2563eb,#0ea5e9)}
+.chip.on{color:#032530;border-color:transparent;background:var(--b)}
 select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
 /* coin card */
 .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;flex:0 0 auto;letter-spacing:-.3px;text-shadow:0 1px 2px #0006}
@@ -75,10 +81,10 @@ select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
 .pill{margin-left:auto;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:20px;white-space:nowrap}
 .pill.L{background:var(--gb);color:var(--g)}.pill.S{background:var(--rb);color:var(--r)}.pill.N{background:rgba(127,141,161,.14);color:var(--mut)}
 .pill.H{background:var(--pb);color:var(--p)}.pill.Y{background:var(--yb);color:var(--y)}
-.split{position:relative;display:flex;height:34px;border-radius:11px;overflow:hidden;margin:13px 0 4px;background:var(--card2)}
+.split{position:relative;display:flex;height:34px;border-radius:999px;overflow:hidden;margin:13px 0 4px;background:var(--card2)}
 .split i{display:flex;align-items:center;font-style:normal;font-weight:800;font-size:14px;white-space:nowrap;transition:width .6s cubic-bezier(.2,.8,.2,1)}
-.split .l{background:linear-gradient(90deg,var(--g2),var(--g));justify-content:flex-start;padding-left:11px;color:#04140b}
-.split .s{background:linear-gradient(90deg,var(--r),var(--r2));justify-content:flex-end;padding-right:11px;color:#1d0406}
+.split .l{background:var(--g);justify-content:flex-start;padding-left:11px;color:#032b22}
+.split .s{background:var(--r);justify-content:flex-end;padding-right:11px;color:#3a0c07}
 .split .tiny{font-size:0;padding:0}
 .lbls{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
@@ -104,9 +110,9 @@ select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
 .row .pn{width:70px;text-align:right;font-weight:650}
 .tag{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--pb);color:var(--p);margin-left:4px}
 /* news */
-.day{font-size:12px;color:var(--mut);margin:18px 4px 8px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.day{font-family:var(--disp);font-size:15px;color:var(--mut);margin:20px 4px 8px;font-weight:600}
 .nw{display:flex;gap:11px;padding:12px 13px;margin-bottom:8px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
-.nw.big{border-color:#5a4520;background:linear-gradient(120deg,#2a2111,var(--card) 55%)}
+.nw.big{border-color:#6b5420;background:linear-gradient(120deg,#2b2a16,var(--card) 55%)}
 .nw .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:17px;flex:0 0 auto}
 .ic.L{background:var(--gb)}.ic.S{background:var(--rb)}.ic.O{background:var(--bb)}.ic.H{background:var(--pb)}
 .nw .bd{flex:1;min-width:0}
@@ -126,13 +132,27 @@ select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
 .legs>div{background:var(--card2);border:1px solid var(--line);border-radius:13px;padding:9px 10px}
 .legs h4{margin:0 0 6px;font-size:11.5px;color:var(--mut);font-weight:700}
 .leg{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}
-.info{background:linear-gradient(135deg,#1b1640,#111727);border:1px solid #2f2a5e;border-radius:var(--rad);padding:14px 15px;margin-bottom:12px;font-size:13.5px;line-height:1.55}
+.info{background:linear-gradient(160deg,#0e3a48,#0a2c37);border:1px solid #1b5a6c;border-radius:var(--rad);padding:14px 15px;margin-bottom:12px;font-size:13.5px;line-height:1.55}
 .info b{color:#fff}
-.err{background:var(--yb);border:1px solid #ffc24b44;color:var(--y);border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.err{background:var(--yb);border:1px solid #f2c14e44;color:var(--y);border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:12px}
 .empty{color:var(--mut);text-align:center;padding:48px 10px}
 .help h3{margin:18px 0 5px;font-size:15px}.help h3:first-child{margin-top:0}.help{line-height:1.6;font-size:14px}
 .skel{height:150px;border-radius:var(--rad);margin-bottom:12px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:sk 1.3s infinite}
 @keyframes sk{to{background-position:-200% 0}}
+/* sonar */
+.sonar-wrap{position:relative;padding:6px 4px 16px;margin:-2px 0 6px}
+.sonar{display:block;width:100%;max-width:360px;margin:0 auto;overflow:visible}
+.sonar .sweep{transform-origin:160px 160px;animation:sw 7s linear infinite}
+@keyframes sw{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sonar .sweep{animation:none;opacity:.35}}
+.sonar .blip{cursor:pointer}
+.sonar .blip:hover circle.core,.sonar .blip:focus circle.core{stroke:#fff;stroke-width:2}
+.sonar text{font-family:"IBM Plex Sans",sans-serif;font-size:10.5px;fill:var(--txt)}
+.headline{font-family:var(--disp);font-weight:750;font-size:clamp(28px,8vw,40px);line-height:1.05;text-align:center;margin:6px 0 4px}
+.headline .q{display:block;font-size:14px;font-weight:500;color:var(--mut);font-family:"IBM Plex Sans",sans-serif;margin-top:6px;letter-spacing:0}
+.tide{display:flex;justify-content:center;gap:18px;margin-top:12px;font-size:13px;color:var(--mut);flex-wrap:wrap}
+.tide b{font-family:var(--disp);font-size:16px;color:var(--txt);margin-left:4px}
+.axis{display:flex;justify-content:space-between;max-width:360px;margin:-6px auto 0;font-size:12px;color:var(--mut2);padding:0 6px}
 /* sinyal */
 .sig .h{display:flex;align-items:center;gap:11px}
 .ring{position:relative;width:54px;height:54px;flex:0 0 auto}
@@ -141,7 +161,7 @@ select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
 .parts{margin-top:12px;display:grid;gap:7px}
 .part{display:grid;grid-template-columns:92px 1fr 38px;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
 .part .tr{height:7px;border-radius:5px;background:var(--card2);overflow:hidden}
-.part .tr i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#2563eb,#38bdf8)}
+.part .tr i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#2b8fb0,#6cc7e8)}
 .part b{color:var(--txt);text-align:right;font-size:12px}
 .warn{margin-top:8px;font-size:12.5px;color:var(--y);display:flex;gap:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -189,13 +209,13 @@ function dayName(ms){const d=new Date(ms).toDateString(),t=new Date().toDateStri
 const short=a=>a?a.slice(0,6)+"…"+a.slice(-4):"";
 const sg=x=>x>0?"+":x<0?"−":"";
 function hue(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h}
-function av(c,sm){const h=hue(c);const b=c.replace(/^k(?=[A-Z])/,"");const t=b.slice(0,sm?3:(b.length>4?3:4));return `<div class="av ${sm?"sm":""}" style="background:linear-gradient(135deg,hsl(${h} 70% 52%),hsl(${(h+40)%360} 70% 38%))">${esc(t)}</div>`}
+function av(c,sm){const h=hue(c);const b=c.replace(/^k(?=[A-Z])/,"");const t=b.slice(0,sm?3:(b.length>4?3:4));return `<div class="av ${sm?"sm":""}" style="background:linear-gradient(135deg,hsl(${165+h%70} 55% ${34+h%14}%),hsl(${190+h%50} 60% ${22+h%10}%))">${esc(t)}</div>`}
 function pill(l){const k=/LONG/.test(l)?"L":/SHORT/.test(l)?"S":"N";return `<span class="pill ${k}">${l}</span>`}
 function sideOf(c){if(c.sig_side)return c.sig_side=="LONG"?"L":"S";const p=c.w_long_pct??c.dir_long_pct??c.long_pct;return p>=50?"L":"S"}
 
 const pct=(x,d=1)=>x==null?"-":(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(d)+"%";
-function ring(sc){const R=23,C=2*Math.PI*R,col=sc>=70?"#2fd67b":sc>=55?"#ffc24b":"#7f8da1";
- return `<div class="ring"><svg width="54" height="54"><circle cx="27" cy="27" r="${R}" stroke="#1d2735" stroke-width="6" fill="none"/><circle cx="27" cy="27" r="${R}" stroke="${col}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C*sc/100} ${C}"/></svg><b style="color:${col}">${sc}</b></div>`}
+function ring(sc){const R=23,C=2*Math.PI*R,col=sc>=70?"#3ee6b8":sc>=55?"#f2c14e":"#86aaae";
+ return `<div class="ring"><svg width="54" height="54"><circle cx="27" cy="27" r="${R}" stroke="#124454" stroke-width="6" fill="none"/><circle cx="27" cy="27" r="${R}" stroke="${col}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C*sc/100} ${C}"/></svg><b style="color:${col}">${sc}</b></div>`}
 function mchips(c){const o=[];
  if(c.chg24!=null)o.push(`<span class="mc">24s fiyat <b class="${c.chg24>=0?"g":"r"}">${pct(c.chg24)}</b></span>`);
  if(c.funding_apr!=null)o.push(`<span class="mc">Fonlama <b>${pct(c.funding_apr,0)}</b>/yıl${c.crowd&&c.crowd!="Dengeli"?` · <b class="${/LONG/.test(c.crowd)?"g":"r"}">${c.crowd}</b>`:""}</span>`);
@@ -203,28 +223,55 @@ function mchips(c){const o=[];
  if(c.flow24)o.push(`<span class="mc">24s balina akışı <b class="${c.flow24>=0?"g":"r"}">${c.flow24>=0?"+":"−"}${usd(c.flow24)}</b> ${c.flow24>=0?"long":"short"} yönlü</span>`);
  return o.length?`<div class="chips">${o.join("")}</div>`:""}
 function freshChip(c){const f=c.fresh;if(!f||!f.whales)return"";
- return `<div class="hline" style="background:${f.trigger?"var(--gb)":"var(--card2)"};border-color:${f.trigger?"#2fd67b55":"var(--line)"}">🐳 <span>Son 2 saatte <b>${f.whales} balina</b> ${usd(f.usd)} <b class="${f.side=="LONG"?"g":"r"}">${f.side}</b> açtı${f.trigger?" · <b>TOPLU GİRİŞ</b>":""}${f.avg_px?` <span class="m">(ort. ${px(f.avg_px)})</span>`:""}</span></div>`}
+ return `<div class="hline" style="background:${f.trigger?"var(--gb)":"var(--card2)"};border-color:${f.trigger?"#3ee6b855":"var(--line)"}">🐳 <span>Son 2 saatte <b>${f.whales} balina</b> ${usd(f.usd)} <b class="${f.side=="LONG"?"g":"r"}">${f.side}</b> açtı${f.trigger?" · <b>TOPLU GİRİŞ</b>":""}${f.avg_px?` <span class="m">(ort. ${px(f.avg_px)})</span>`:""}</span></div>`}
 function liqWarn(c){return c.liq_near_n?`<div class="warn">⚠️ <span>${c.liq_near_n} balinanın ${c.liq_near_side} pozisyonunun (${usd(c.liq_near_usd)}) likidasyonu fiyata %${c.liq_near_min} uzakta. Fiyat oraya giderse sert hareket olabilir.</span></div>`:""}
 
 function tabs(){$("#tabs").innerHTML=TABS.map(([k,v])=>`<button class="${k==tab?"on":""}" onclick="go('${k}')">${IC[k]}${v}</button>`).join("")}
 function go(k){tab=k;history.replaceState(null,"","#"+k);tabs();render(true);scrollTo({top:0})}
 addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(k&&k!=tab){tab=k;tabs();render(true)}});
 
+function sonar(coins){
+ // Konum: sağ = long, sol = short (balina oyu); merkez = güçlü sinyal, kenar = zayıf. Boyut = para.
+ const C=160,list=coins.filter(c=>c.long_usd+c.short_usd>0);
+ const mx=Math.max(1,...list.map(c=>c.long_usd+c.short_usd));
+ let rings="";for(const r of [36,72,108,144])rings+=`<circle cx="${C}" cy="${C}" r="${r}" fill="none" stroke="#1b5a6c" stroke-width="1" ${r==144?"":'stroke-dasharray="2 4"'}/>`;
+ const lpOf=c=>c.w_long_pct??c.long_pct;
+ const longs=list.filter(c=>lpOf(c)>=50).sort((a,b)=>(b.score||0)-(a.score||0)),shorts=list.filter(c=>lpOf(c)<50).sort((a,b)=>(b.score||0)-(a.score||0));
+ const ang={};[[longs,0],[shorts,Math.PI]].forEach(([arr,base])=>{const n=arr.length;
+  const slots=[...Array(n).keys()].map(j=>n==1?0:(-1+2*j/(n-1))*Math.PI*0.44);
+  const order=[...slots.keys()].sort((x,y)=>Math.abs(x-(n-1)/2)-Math.abs(y-(n-1)/2));   // en güçlüler ortaya
+  arr.forEach((c,k)=>{ang[c.coin]=base+slots[order[k]]})});
+ const blips=list.map((c,i)=>{const lp=lpOf(c);const th=ang[c.coin];
+  const sc=Math.max(0,Math.min(100,c.score||0));const rad=144-sc/100*118;
+  const x=C+rad*Math.cos(th),y=C-rad*Math.sin(th);const sz=4+Math.sqrt((c.long_usd+c.short_usd)/mx)*10;
+  const col=lp>=50?"#3ee6b8":"#ff7b6b";const op=.35+sc/100*.65;const lab=true;
+  return `<g class="blip" tabindex="0" role="button" aria-label="${esc(c.coin)} ${lp>=50?"long":"short"} skor ${sc}" onclick="jump('${c.coin}')" onkeydown="if(event.key=='Enter')jump('${c.coin}')">
+   <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(sz+6).toFixed(1)}" fill="${col}" opacity="${(op*.18).toFixed(2)}"/>
+   <circle class="core" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${sz.toFixed(1)}" fill="${col}" opacity="${op.toFixed(2)}"/>
+   ${lab?`<text x="${(x+sz+4).toFixed(1)}" y="${(y+4).toFixed(1)}" opacity="${(.55+op*.45).toFixed(2)}">${esc(c.coin.replace(/^k(?=[A-Z])/,""))}</text>`:""}</g>`}).join("");
+ return `<div class="sonar-wrap"><svg class="sonar" viewBox="-10 -10 340 340" role="img" aria-label="Balina sonarı">
+  <defs><radialGradient id="sg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#0e4a5a"/><stop offset="1" stop-color="#062430"/></radialGradient>
+  <linearGradient id="swg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6cc7e8" stop-opacity="0"/><stop offset="1" stop-color="#6cc7e8" stop-opacity=".35"/></linearGradient></defs>
+  <circle cx="${C}" cy="${C}" r="150" fill="url(#sg)"/>${rings}
+  <line x1="${C}" y1="10" x2="${C}" y2="310" stroke="#1b5a6c" stroke-width="1"/><line x1="10" y1="${C}" x2="310" y2="${C}" stroke="#1b5a6c" stroke-width="1"/>
+  <path class="sweep" d="M${C} ${C} L${C+150} ${C} A150 150 0 0 0 ${(C+150*Math.cos(Math.PI/5)).toFixed(1)} ${(C-150*Math.sin(Math.PI/5)).toFixed(1)} Z" fill="url(#swg)"/>
+  ${blips}<circle cx="${C}" cy="${C}" r="3" fill="#6cc7e8"/></svg>
+  <div class="axis"><span>← short tarafı</span><span>merkez = güçlü sinyal</span><span>long tarafı →</span></div></div>`}
 function gauge(p){ // yarım daire, p = long yüzdesi
- const L=p>=50,val=(L?p:100-p).toFixed(0),col=L?"#2fd67b":"#ff5a5f";
+ const L=p>=50,val=(L?p:100-p).toFixed(0),col=L?"#3ee6b8":"#ff7b6b";
  const R=90,cx=115,cy=110,a=Math.PI*(1-p/100),x=cx+R*Math.cos(a),y=cy-R*Math.sin(a);
  const arc=(a0,a1,col)=>{const x0=cx+R*Math.cos(a0),y0=cy-R*Math.sin(a0),x1=cx+R*Math.cos(a1),y1=cy-R*Math.sin(a1);
   return `<path d="M${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1}" stroke="${col}" stroke-width="16" fill="none" stroke-linecap="round"/>`};
- return `<svg class="gauge" viewBox="0 0 230 130"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#ff5a5f"/><stop offset=".5" stop-color="#ffc24b"/><stop offset="1" stop-color="#2fd67b"/></linearGradient></defs>
- ${arc(Math.PI,0,"#1a2433")}<path d="M25 110 A90 90 0 0 1 205 110" stroke="url(#gg)" stroke-width="16" fill="none" stroke-linecap="round" opacity=".9"/>
+ return `<svg class="gauge" viewBox="0 0 230 130"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#ff7b6b"/><stop offset=".5" stop-color="#f2c14e"/><stop offset="1" stop-color="#3ee6b8"/></linearGradient></defs>
+ ${arc(Math.PI,0,"#0c3442")}<path d="M25 110 A90 90 0 0 1 205 110" stroke="url(#gg)" stroke-width="16" fill="none" stroke-linecap="round" opacity=".9"/>
  <circle cx="${x}" cy="${y}" r="11" fill="#070b12" stroke="#fff" stroke-width="4"/>
  <text x="115" y="88" text-anchor="middle" fill="${col}" font-size="34" font-weight="800" letter-spacing="-1">%${val}</text>
  <text x="115" y="109" text-anchor="middle" fill="${col}" font-size="13" font-weight="800" letter-spacing="2">${L?"LONG":"SHORT"}</text>
- <text x="25" y="126" text-anchor="middle" fill="#5d6a7d" font-size="9" font-weight="700">SHORT</text><text x="205" y="126" text-anchor="middle" fill="#5d6a7d" font-size="9" font-weight="700">LONG</text></svg>`}
+ <text x="25" y="126" text-anchor="middle" fill="#5c8389" font-size="9" font-weight="700">SHORT</text><text x="205" y="126" text-anchor="middle" fill="#5c8389" font-size="9" font-weight="700">LONG</text></svg>`}
 
 function spark(arr){if(!arr||arr.length<2)return"";const W=84,H=24;
  const pts=arr.map((v,i)=>`${(i/(arr.length-1)*W).toFixed(1)},${(H-2-v/100*(H-4)).toFixed(1)}`).join(" ");const last=arr[arr.length-1];
- return `<svg class="spark" width="${W}" height="${H}"><line x1="0" x2="${W}" y1="${H/2}" y2="${H/2}" stroke="#273345" stroke-dasharray="2 3"/><polyline fill="none" stroke="${last>=50?"#2fd67b":"#ff5a5f"}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`}
+ return `<svg class="spark" width="${W}" height="${H}"><line x1="0" x2="${W}" y1="${H/2}" y2="${H/2}" stroke="#1b5a6c" stroke-dasharray="2 3"/><polyline fill="none" stroke="${last>=50?"#3ee6b8":"#ff7b6b"}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`}
 const chg=(v,l)=>v==null?"":`<span>${l} <b class="${v>0?"g":v<0?"r":"m"}">${sg(v)}${Math.abs(v).toFixed(0)} puan</b></span>`;
 
 function splitBar(L){const S=100-L;
@@ -244,7 +291,11 @@ function scoreBox(name,label,o){if(!o||!o.n)return `<div><div class="l">${label}
  return `<div><div class="l">${label} sonra</div><div class="v ${o.win>=50?"g":"r"}">%${o.win}</div><div class="s">${o.n} sinyal · ort. <span class="${o.avg>=0?"g":"r"}">${pct(o.avg,2)}</span></div></div>`}
 function rSig(){
  const sc=D.scorecard||{},cs=(D.coins||[]).filter(c=>c.score>=50&&c.sig_side).sort((a,b)=>b.score-a.score);
- let h=`<div class="card"><div class="ttl" style="display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-weight:600"><span>📋 Sinyal karnesi</span><span>son 30 gün</span></div>
+ const o=D.overall||{},dp=o.dir_long_pct??o.long_pct??50,L=dp>=50;
+ let h=`<div class="headline">Balinalar <span class="${L?"g":"r"}">%${Math.round(L?dp:100-dp)} ${L?"long":"short"}</span><span class="q">${D.whale_count} güvenilir balina · hedge'ler çıkarılınca</span></div>
+ ${sonar(D.coins||[])}
+ <div class="tide" style="margin:-4px 0 18px"><span>Long<b class="num">${usd(o.long_usd)}</b></span><span>Short<b class="num">${usd(o.short_usd)}</b></span><span>Hedge yapan<b class="num">${o.hedged_whales??0}</b></span></div>
+ <div class="card"><div class="ttl" style="display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-weight:600"><span>📋 Sinyal karnesi</span><span>son 30 gün</span></div>
  <div class="sc">${scoreBox("4s","4 saat",sc["4s"])}${scoreBox("24s","24 saat",sc["24s"])}${scoreBox("72s","3 gün",sc["72s"])}</div>
  <div class="ent">Sitenin verdiği her güçlü sinyal kaydediliyor. Yüzde, o kadar süre sonra fiyatın sinyal yönünde gidip gitmediğini gösterir. ${!(sc["4s"]?.n)?"<b class='y'>Karne yeni başladı, ilk sonuçlar birkaç saat içinde gelir.</b>":"%50'nin altı = yazı-turadan kötü."}</div></div>`;
  h+=`<div class="sec"><h2>Şu anki fırsatlar</h2><span>skor 50 ve üstü</span></div>`;
@@ -314,10 +365,7 @@ function jump(c){if(tab!="coin"){tab="coin";history.replaceState(null,"","#coin"
 
 function rCoins(){
  const o=D.overall||{},dp=o.dir_long_pct??o.long_pct??50;
- let h=`<div class="card hero" style="--glow:${dp>=50?"#2fd67b2a":"#ff5a5f2a"}"><div class="ttl"><span>Piyasa nabzı</span><span>${D.whale_count} balina</span></div>
- ${gauge(dp)}
- <div class="sub">hedge'ler çıkarılınca balinaların genel yönü</div>
- <div class="kpis"><div class="kpi"><div class="l">Long</div><div class="v g num">${usd(o.long_usd)}</div></div><div class="kpi"><div class="l">Short</div><div class="v r num">${usd(o.short_usd)}</div></div><div class="kpi"><div class="l">Hedge yapan</div><div class="v p num">${o.hedged_whales??0}/${D.whale_count}</div></div></div></div>`;
+ let h=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="disp" style="font-size:18px;font-weight:650">Genel yön</span><span class="m" style="font-size:12.5px">hedge'ler çıkarılınca · ${D.whale_count} balina</span></div>${splitBar(dp)}<div class="lbls"><span class="g">Long ${usd(o.long_usd)}</span><span class="r">Short ${usd(o.short_usd)}</span></div></div>`;
  const top=[...D.coins].filter(c=>c.score>=50&&c.sig_side).sort((a,b)=>b.score-a.score).slice(0,8);
  if(top.length)h+=`<div class="sec"><h2>Öne çıkan sinyaller</h2><span>fırsat skoruna göre</span></div><div class="strip">${top.map(c=>{const s=sideOf(c),n=s=="L"?c.long_n:c.short_n;
   return `<div class="mini ${s}" onclick="jump('${c.coin}')"><div class="t">${av(c.coin,1)}${esc(c.coin)}</div><div class="pc ${s=="L"?"g":"r"} num">${c.score}<span style="font-size:12px;opacity:.7"> /100</span></div><div class="s">${s=="L"?"LONG":"SHORT"} · ${n} balina</div></div>`}).join("")}</div>`;
