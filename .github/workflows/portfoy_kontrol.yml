@@ -1,0 +1,32 @@
+name: Portföy verisi kontrol (elle)
+on: workflow_dispatch
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Uzun dönem geçmiş ne kadar ayrıntılı
+        run: |
+          python - <<'PY'
+          import json, urllib.request, time
+          def post(p):
+              r = urllib.request.Request("https://api.hyperliquid.xyz/info", data=json.dumps(p).encode(), headers={"Content-Type":"application/json"})
+              return json.loads(urllib.request.urlopen(r, timeout=60).read())
+          lb = json.loads(urllib.request.urlopen(urllib.request.Request("https://stats-data.hyperliquid.xyz/Mainnet/leaderboard", headers={"User-Agent":"x"}), timeout=120).read())
+          rows = [r for r in lb["leaderboardRows"] if float(r["accountValue"]) > 1e6]
+          rows.sort(key=lambda r: -float(dict(r["windowPerformances"])["allTime"]["pnl"]))
+          print("1M+ hesap:", len(rows))
+          for r in rows[:4]:
+              a = r["ethAddress"]
+              pf = post({"type": "portfolio", "user": a})
+              d = {k: v for k, v in pf}
+              print("ANAHTARLAR:", list(d))
+              for key in ("allTime", "perpAllTime", "month"):
+                  h = d.get(key, {})
+                  ph, av = h.get("pnlHistory", []), h.get("accountValueHistory", [])
+                  if ph:
+                      t0, t1 = ph[0][0], ph[-1][0]
+                      print(f"  {a[:8]} {key}: nokta {len(ph)} | ilk {time.strftime('%Y-%m-%d', time.gmtime(t0/1000))} son {time.strftime('%Y-%m-%d', time.gmtime(t1/1000))} | aralık ~{(t1-t0)/max(1,len(ph)-1)/3.6e6:.1f} saat | ilk pnl {ph[0][1]} son pnl {ph[-1][1]}")
+              time.sleep(1)
+          PY
