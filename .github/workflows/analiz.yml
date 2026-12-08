@@ -1,0 +1,16 @@
+name: Geriye dönük analiz (elle)
+on: workflow_dispatch
+jobs:
+  analiz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Güncel balina listesini al
+        run: |
+          git fetch -q --depth 1 origin veri
+          git show origin/veri:data.json > data.json
+      - name: Analiz
+        run: python scripts/analiz.py data.json
