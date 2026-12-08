@@ -224,7 +224,8 @@ def pick_whales(errors):
         c.setdefault("closes", 0); c.setdefault("pf", None); c.setdefault("win_rate", None)
         c.setdefault("realized30", None); c.setdefault("open_loss", 0); c.setdefault("hides_losses", False)
         pf = c["pf"]
-        c["bad"] = (c["closes"] >= C["MIN_CLOSES_FOR_PF"] and pf is not None and pf < C["MIN_PROFIT_FACTOR"])
+        c["bad"] = (pf is not None and pf < C["MIN_PROFIT_FACTOR"]
+                    and (c["closes"] >= C["MIN_CLOSES_FOR_PF"] or c["open_loss"] > 50_000))
         if pf is not None and c["closes"] >= C["MIN_CLOSES_FOR_PF"]:
             c["skill"] = round(c["skill"] + min(max(pf - 1, -1), 2) * 0.15, 4)
     good = [c for c in checked if not c["bad"] and (c["consistency"] >= C["MIN_CONSISTENCY"] or c["days"] < 5)]
@@ -245,6 +246,8 @@ def pick_whales(errors):
         pf = c.get("pf")
         if pf is not None and c.get("closes", 0) >= C["MIN_CLOSES_FOR_PF"]:
             w += max(-0.3, min(0.3, (pf - 1.3) * 0.3))
+        if c.get("hides_losses"):
+            w *= 0.6                                     # zararı kapatmayan balinaya daha az güven
         c["weight"] = round(max(0.4, min(1.6, w)), 2)
     rejected = sum(1 for c in checked if c["bad"])
     return chosen, len(cands), len(checked), rejected
@@ -439,7 +442,7 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or "open_loss" not in (st["whales"][0] if st["whales"] else {}):
+            or st.get("sel_v") != 3:
         try:
             whales, n, nchk, nbad = pick_whales(errors)
             if whales:
@@ -450,6 +453,7 @@ def run():
                                            "verb": f"Listeye yeni balina girdi (aylık %{w['month_roi']*100:+.0f}, "
                                                    f"istikrar %{w['consistency']*100:.0f})"})
                 st["whales"], st["whales_updated"] = whales, time.time()
+                st["sel_v"] = 3
                 st["candidates"], st["checked"], st["rejected"] = n, nchk, nbad
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
