@@ -156,8 +156,20 @@ def trade_record(addr):
         elif pnl < 0:
             losses += 1; gl += -pnl
     n = wins + losses
-    return {"closes": n, "win_rate": round(wins / n, 3) if n else None,
-            "pf": round(gw / gl, 2) if gl > 0 else (9.99 if gw > 0 else None),
+    # Açık pozisyonlardaki zarar da kayıptır: bazı balinalar kârı kapatıp zararı hiç kapatmaz,
+    # böylece kâğıt üstünde %100 kazanma görünür. Bunu yakalamak için açık zarar da hesaba katılır.
+    open_loss = 0.0
+    try:
+        cs = post_info({"type": "clearinghouseState", "user": addr})
+        open_loss = -sum(min(0.0, float(ap["position"].get("unrealizedPnl") or 0))
+                         for ap in cs.get("assetPositions", []))
+    except Exception:
+        pass
+    loss_all = gl + open_loss
+    pf = round(gw / loss_all, 2) if loss_all > 0 else (9.99 if gw > 0 else None)
+    return {"closes": n, "win_rate": round(wins / n, 3) if n else None, "pf": min(pf, 9.99) if pf else pf,
+            "pf_realized": round(gw / gl, 2) if gl > 0 else None, "open_loss": round(open_loss),
+            "hides_losses": open_loss > max(gl, 1) * 2 and open_loss > 0.25 * gw,
             "realized30": round(gw - gl), "fills_capped": isinstance(fills, list) and len(fills) >= 2000}
 
 
@@ -210,7 +222,7 @@ def pick_whales(errors):
         sleep(4)                                         # API limiti: bu sorgu ağır
     for c in checked:
         c.setdefault("closes", 0); c.setdefault("pf", None); c.setdefault("win_rate", None)
-        c.setdefault("realized30", None)
+        c.setdefault("realized30", None); c.setdefault("open_loss", 0); c.setdefault("hides_losses", False)
         pf = c["pf"]
         c["bad"] = (c["closes"] >= C["MIN_CLOSES_FOR_PF"] and pf is not None and pf < C["MIN_PROFIT_FACTOR"])
         if pf is not None and c["closes"] >= C["MIN_CLOSES_FOR_PF"]:
@@ -427,7 +439,7 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or "pf" not in (st["whales"][0] if st["whales"] else {}):
+            or "open_loss" not in (st["whales"][0] if st["whales"] else {}):
         try:
             whales, n, nchk, nbad = pick_whales(errors)
             if whales:
@@ -539,7 +551,7 @@ def run():
         wout.append({**{k: w.get(k, 0) for k in ("addr", "name", "month_roi", "week_roi", "month_pnl",
                                                   "alltime_pnl", "consistency", "win_days", "days",
                                                   "max_dd", "weight", "pf", "win_rate", "closes",
-                                                  "realized30")},
+                                                  "realized30", "open_loss", "hides_losses")},
                      "spot_hedge": spot_h, "spot": {k: round(v) for k, v in spot.items() if v >= 50_000},
                      "rank": rank, "av": round(av or w["av"]), "pos": pos,
                      "long_usd": L, "short_usd": S, "hedge_ratio": round(hr_show, 3), "major": major,
