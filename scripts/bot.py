@@ -33,7 +33,8 @@ BOT_STATE = os.path.join(ROOT, "state", "bot.json")
 CFG_FILE = os.path.join(ROOT, "bot_ayar.json")
 
 DEFAULTS = {
-    "mod": "kapali",                 # kapali | sanal | gercek | hepsini_kapat   (sanal defter her zaman çalışır)
+    "mod": "kapali",                 # kapali | sanal | gercek | hepsini_kapat
+    "sanal_defter": False,           # gerçek modda sanal defter de yan yana çalışsın mı (mod "sanal" ise her zaman çalışır)
     "sermaye": 100,                  # botun kullanacağı en fazla para ($)
     "max_pozisyon": 4,               # aynı anda en fazla kaç işlem
     "marjin_yuzde": 20,              # her işleme sermayenin yüzde kaçı marjin olarak konur
@@ -55,6 +56,16 @@ DEFAULTS = {
     "defter_dengesizlik_max": 0.5,   # emir defterinde %1 içinde karşı taraf bu kadar ağırsa girme (0-1)
     "fonlama_max_yillik": 60,        # bizim ödeyeceğimiz fonlama yıllık %60'tan fazlaysa girme
     "sikisma_filtresi": True,        # fiyat balinaların tersine %5+ gitmiş ve açık pozisyon artıyorsa girme
+    # --- çoğunluk modu: toplu giriş beklemeden, taze bir çoğunluğa katıl (ör. 4-1, 5-2, 6-1)
+    "cogunluk_modu": True,
+    "cogunluk_min_balina": 4,        # çoğunluk tarafında en az bu kadar balina
+    "cogunluk_oran": 2.5,            # çoğunluk / azınlık en az bu oran (5-2 = 2.5)
+    "cogunluk_gec_kalma": 4,         # fiyat çoğunluğun ortalama girişinden bu kadar kârdaysa geç kalınmış say
+    # --- dönüş modu: yorgun çoğunluk kâr alırken azınlıkta yeni girenlerle ters yöne gir
+    "donus_modu": False,
+    "donus_boyut": 0.5,              # dönüş işlemlerinde normal büyüklüğün yarısı
+    # --- çıkış: bizim taraftaki çoğunluk yorulursa (kâr alıyorsa) yarısını kapat, dönüş başlarsa hepsini
+    "yorgunlukta_azalt": True,
 }
 FEE = 0.00045       # taker komisyonu
 SLIP = 0.0008       # sanal kayma
@@ -401,6 +412,17 @@ def manage(book, be, coins, mids, whale_pos, cfg):
                   or c.get("score", 0) < 30):
             close_part(book, be, coin, 1.0, px, "balina uzlaşısı bozuldu")
             continue
+        # 2b) çoğunluğun evresi: bizim taraf yoruldu mu, dönüş mü başladı
+        ev = (c or {}).get("evre")
+        if cfg["yorgunlukta_azalt"] and ev and ev["side"] == pos["side"]:
+            if ev["phase"] == "dönüş başlıyor":
+                close_part(book, be, coin, 1.0, px, "çoğunluk kâr alıyor, ters yönde yeni girişler var")
+                continue
+            if ev["phase"] == "yorgun çoğunluk" and not pos.get("tired_cut"):
+                pos["tired_cut"] = True
+                close_part(book, be, coin, 0.5, px, "çoğunluk kâr almaya başladı (yarısı kapatıldı)")
+                if coin not in book["positions"]:
+                    continue
         # 3) bizi sokan balinalar ne yapıyor
         if cfg["balina_takip"] and pos.get("cohort"):
             cur = cohort_usd(coin, pos["side"], pos["cohort"], whale_pos)
@@ -526,7 +548,57 @@ def find_entries(book, coins, mids, cfg, st, t0):
         if apr is not None and apr * s > cfg["fonlama_max_yillik"]:
             skip(st, coin, f"fonlama çok pahalı (yıllık %{apr:.0f})")
             continue
+        fr = dict(fr, mode="toplu giriş", boyut=1.0, key=key, first=first)
         out.append((c["score"], coin, c, fr, px))
+    # ---- çoğunluk ve dönüş modları
+    active = set()
+    for coin, c in coins.items():
+        ev = c.get("evre")
+        if not ev or coin in book["positions"]:
+            continue
+        cand = None
+        if cfg["cogunluk_modu"] and ev["phase"] == "taze çoğunluk" and c.get("sig_side") == ev["side"] \
+                and ev["n"] >= cfg["cogunluk_min_balina"] and ev["n"] >= cfg["cogunluk_oran"] * max(ev["against"], 0.4) \
+                and c.get("score", 0) >= cfg["min_skor"]:
+            cand = {"side": ev["side"], "whales": ev["n"], "against": ev["against"], "addrs": ev["addrs"],
+                    "usd": round(c["long_usd"] if ev["side"] == "LONG" else c["short_usd"]),
+                    "avg_px": ev.get("entry"), "mode": "çoğunluk", "boyut": 1.0}
+        elif cfg["donus_modu"] and ev["phase"] == "dönüş başlıyor" and ev.get("min_addrs"):
+            opp = "SHORT" if ev["side"] == "LONG" else "LONG"
+            cand = {"side": opp, "whales": ev["new_min"], "against": ev["n"], "addrs": ev["min_addrs"],
+                    "usd": ev["new_min_usd"], "avg_px": None, "mode": "dönüş", "boyut": cfg["donus_boyut"]}
+        if not cand:
+            continue
+        key = f"{coin}|{cand['side']}|{cand['mode']}"
+        active.add(key)
+        first = st.setdefault("seen2", {}).setdefault(key, t0)
+        if book.setdefault("used", {}).get(key) == first:
+            continue
+        if t0 - book.setdefault("cooldown", {}).get(coin, 0) < cfg.get("stop_sonrasi_bekle_saat", 6) * 3600_000:
+            continue
+        if any(x[1] == coin for x in out):
+            continue
+        px = mids.get(coin) or c.get("price")
+        if not px:
+            continue
+        s = sgn(cand["side"])
+        if cand["mode"] == "çoğunluk" and cand["avg_px"]:
+            gain = (px / cand["avg_px"] - 1) * 100 * s
+            if gain > cfg["cogunluk_gec_kalma"]:
+                skip(st, coin, f"çoğunluk zaten %{gain:.1f} kârda, geç kalınmış")
+                continue
+        if cfg["sikisma_filtresi"] and c.get("chg24") is not None and c.get("oi_chg24") is not None \
+                and c["chg24"] * s < -5 and c["oi_chg24"] > 5:
+            skip(st, coin, f"sıkışma riski: fiyat 24s'te %{c['chg24']:+.1f}, açık pozisyon %{c['oi_chg24']:+.0f}")
+            continue
+        apr = c.get("funding_apr")
+        if apr is not None and apr * s > cfg["fonlama_max_yillik"]:
+            skip(st, coin, f"fonlama çok pahalı (yıllık %{apr:.0f})")
+            continue
+        cand["key"], cand["first"] = key, first
+        out.append((c.get("score", 0), coin, c, cand, px))
+    for k in [k for k in st.get("seen2", {}) if k not in active]:
+        del st["seen2"][k]
     out.sort(key=lambda x: -x[0])
     return out
 
@@ -600,7 +672,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             span = max(1, 90 - cfg["min_skor"])
             lev = cfg["min_kaldirac"] + (cfg["max_kaldirac"] - cfg["min_kaldirac"]) * min(1, max(0, (score - cfg["min_skor"]) / span))
             lev = int(max(1, min(round(lev), mx, cfg["max_kaldirac"])))
-            margin = base * cfg["marjin_yuzde"] / 100
+            margin = base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0)
             usd = margin * lev
             if usd < MIN_NOTIONAL:
                 log(book, f"{coin}: emir çok küçük ({usd:.1f}$), atlandı")
@@ -620,14 +692,16 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             pos = {"coin": coin, "side": fr["side"], "entry": fill, "sz": sz, "sz0": sz, "lev": lev,
                    "margin": round(sz * fill / lev, 2), "d": d, "stop": fill * (1 - d * s), "t": now_ms(),
                    "best": fill, "tp_done": 0, "realized": 0.0, "exits": [], "score": score,
-                   "cohort": fr.get("addrs", []), "cohort_peak": 0.0, "trigger": {
+                   "cohort": fr.get("addrs", []), "cohort_peak": 0.0, "mode": fr.get("mode"), "trigger": {
+                       "mode": fr.get("mode"), "against": fr.get("against"),
                        "whales": fr["whales"], "usd": fr["usd"], "avg_px": fr["avg_px"],
                        "gecikme_dk": round((now_ms() - fr["last_t"]) / 60_000, 1) if fr.get("last_t") else None,
                        "ilk_balina_dk": round((now_ms() - fr["first_t"]) / 60_000, 1) if fr.get("first_t") else None,
                        "sapma_yuzde": round((fill / fr["avg_px"] - 1) * 100 * s, 2) if fr.get("avg_px") else None,
+                       "evre": (c.get("evre") or {}).get("phase"),
                        "defter": st.get("book_imb", {}).get(coin)}}
             book["positions"][coin] = pos
-            book.setdefault("used", {})[coin + fr["side"]] = st["seen"].get(coin + fr["side"])
+            book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", st["seen"].get(coin + fr["side"]))
             if name == "gercek":                                        # stop likidasyondan önce mi
                 liq = be.liq_of(coin)
                 if liq and ((s > 0 and pos["stop"] <= liq * 1.005) or (s < 0 and pos["stop"] >= liq * 0.995)):
@@ -640,7 +714,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 log(book, f"!!! {coin} stop emri konamadı: {e} → güvenlik için kapatılıyor")
                 close_part(book, be, coin, 1.0, px, "stop konamadı")
                 continue
-            log(book, f"{coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
+            log(book, f"[{fr.get('mode')}] {coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
                       f"stop {pos['stop']:.6g} (%{d*100:.1f}) · {fr['whales']} balina {fr['usd']/1e6:.1f}M$ · skor {score}")
     book["equity"] = be.equity()
     book["day_blocked"] = day_block
@@ -656,7 +730,7 @@ def summarize(book, mids):
         u = p["sz"] * (px - p["entry"]) * sgn(p["side"])
         pos.append({**{k: p.get(k) for k in ("coin", "side", "entry", "lev", "margin", "stop", "t", "tp_done",
                                              "score", "trigger", "cohort_ratio", "R", "realized", "exits",
-                                             "fund_paid", "liq")},
+                                             "fund_paid", "liq", "mode")},
                     "px": px, "usd": round(p["sz"] * px, 2), "upnl": round(u, 2), "left_pct": round(p["sz"] / p["sz0"] * 100),
                     "cohort_n": len(p.get("cohort", []))})
     return {"equity": round(eq, 2), "start": book["start"], "pnl": round(eq - book["start"], 2),
@@ -671,16 +745,29 @@ def summarize(book, mids):
 
 def main():
     t0 = now_ms()
-    cfg = dict(DEFAULTS)
-    cfg.update(load_json(CFG_FILE, {}))
-    data = load_json(DATA_FILE, None)
     st = load_json(BOT_STATE, {})
+    cfg = dict(DEFAULTS)
+    cfg_err = None
+    try:
+        with open(CFG_FILE, encoding="utf-8") as f:
+            raw = f.read()
+        user_cfg = json.loads(raw)
+        st["last_good_cfg"] = user_cfg
+    except FileNotFoundError:
+        user_cfg = st.get("last_good_cfg", {})
+    except Exception as e:
+        # bozuk ayar dosyası botu sessizce kapatmasın: son çalışan ayarlarla devam et
+        user_cfg = st.get("last_good_cfg", {})
+        cfg_err = (f"bot_ayar.json bozuk, son çalışan ayarlarla devam ediliyor. Hata: {e}. "
+                   f"Sayılarda $ ya da % işareti, metinlerde tırnak eksikliği olmamalı.")
+    cfg.update(user_cfg)
+    data = load_json(DATA_FILE, None)
     st.setdefault("books", {})
     st.setdefault("seen", {})
     st["seen"] = {k: v for k, v in st["seen"].items() if t0 - v < 24 * 3600_000}
     st["skips"] = {k: v for k, v in st.get("skips", {}).items() if t0 - v["t"] < 3 * 3600_000}
     st["cfg_hash"] = hashlib.md5(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:10]
-    errors = []
+    errors = [cfg_err] if cfg_err else []
     if not data or not data.get("coins"):
         print("bot: veri yok, atlandı")
         return
@@ -714,12 +801,14 @@ def main():
         except Exception:
             pass
 
-    # sanal defter (her zaman)
-    book = st["books"].setdefault("sanal", new_book(cfg))
-    try:
-        run_book("sanal", book, Paper(book, mids), coins, mids, whale_pos, cfg, st, t0)
-    except Exception as e:
-        traceback.print_exc(); errors.append(f"sanal: {e}")
+    # sanal defter: mod "sanal" ise ya da ayarda açıksa
+    sanal_on = cfg["mod"] == "sanal" or cfg.get("sanal_defter")
+    if sanal_on:
+        book = st["books"].setdefault("sanal", new_book(cfg))
+        try:
+            run_book("sanal", book, Paper(book, mids), coins, mids, whale_pos, cfg, st, t0)
+        except Exception as e:
+            traceback.print_exc(); errors.append(f"sanal: {e}")
 
     # gerçek defter
     real_status = "kapali"
@@ -766,10 +855,10 @@ def main():
     pub = {"updated": t0, "mod": cfg["mod"], "real_status": real_status, "errors": errors,
            "real_account": {"mode": st.get("real_mode"), "raw": st.get("real_raw"), "equity": st.get("real_equity")},
            "cfg": {k: cfg[k] for k in DEFAULTS},
-           "books": {n: summarize(b, mids) for n, b in st["books"].items()},
-           "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"),
+           "books": {n: summarize(b, mids) for n, b in st["books"].items() if n != "sanal" or sanal_on},
+           "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"), "evre": c.get("evre"),
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}
-                     for c in data["coins"] if c.get("fresh")]}
+                     for c in data["coins"] if c.get("fresh") or c.get("evre")]}
     with open(BOT_PUBLIC, "w", encoding="utf-8") as f:
         json.dump(pub, f, ensure_ascii=False, separators=(",", ":"))
     sb = pub["books"].get("sanal", {})

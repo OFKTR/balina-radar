@@ -730,6 +730,16 @@ def run():
                 if dsz and mpx and abs(dsz) * mpx >= 1000:
                     st["flows"].append([t0, coin, round(dsz * mpx), rank, addr, mpx])
         snap[addr] = cur
+        # pozisyon ne zamandan beri açık (yön değişirse yeniden başlar; ilk gördüğümüzde bilinmiyor = 0)
+        ps = st.setdefault("pos_since", {})
+        known = addr in ps
+        mine = ps.setdefault(addr, {})
+        for coin, szi in cur.items():
+            dnow = 1 if szi > 0 else -1
+            if coin not in mine or mine[coin][0] != dnow:
+                mine[coin] = [dnow, t0 if (known and prev is not None) else 0]
+        for coin in [c_ for c_ in mine if c_ not in cur]:
+            del mine[coin]
         # ---- işlem geçmişi: sadece haberler için, birkaç dakikada bir
         if t0 - st.get("fills_run", {}).get(addr, 0) >= C["FILLS_EVERY_SEC"] * 1000:
             st.setdefault("fills_run", {})[addr] = t0
@@ -782,7 +792,9 @@ def run():
             a["w_" + k] += p["dir"] * wt
             if p["liq_dist"] is not None and p["liq_dist"] <= 5:
                 a["liq"].append((p["side"], p["usd"], p["liq_dist"]))
+            since_ = st.get("pos_since", {}).get(w["addr"], {}).get(p["coin"])
             a["who"].append({"rank": w["rank"], "side": p["side"], "usd": p["usd"], "entry": p["entry"],
+                             "since": since_[1] if since_ else 0,
                              "lev": p["lev"], "upnl": p["upnl"], "is_hedge": p["is_hedge"],
                              "spot_hedge": p["spot_hedge"], "addr": w["addr"],
                              "liq_dist": p["liq_dist"], "weight": wt})
@@ -878,6 +890,39 @@ def run():
             "spark": (lambda h_: h_[::max(1, len(h_) // 72)][-72:])([p[1] for p in st["hist"].get(c, []) if p[0] >= t0 - DAY]),
             "who": sorted(a["who"], key=lambda x: -x["usd"]),
         }
+        # ---- ÇOĞUNLUĞUN EVRESİ: taze mi, olgun mu, yorgun mu (kâr alıyor), dönüş mü başlıyor
+        evre = None
+        real = [x for x in a["who"] if not x["is_hedge"]]
+        if real:
+            M = "LONG" if wpct >= 50 else "SHORT"
+            mside = [x for x in real if x["side"] == M]
+            oside = [x for x in real if x["side"] != M]
+            m_usd = sum(x["usd"] for x in mside) or 1
+            fresh_usd = sum(x["usd"] for x in mside if x["since"] and t0 - x["since"] <= 48 * H)
+            idx = 2 if M == "LONG" else 3
+            prev24 = val_at(st["hist"], c, t0 - DAY, idx=idx, max_gap=4 * H)
+            hist72 = [p_[idx] for p_ in st["hist"].get(c, []) if p_[0] >= t0 - 3 * DAY]
+            cur_side = a["long_usd"] if M == "LONG" else a["short_usd"]
+            peak72 = max(hist72 + [cur_side]) or 1
+            growth24 = (cur_side / prev24 - 1) if prev24 else None
+            dd72 = cur_side / peak72 - 1
+            new_min = [x for x in oside if x["since"] and t0 - x["since"] <= DAY and x["usd"] >= 100_000]
+            new_min_usd = sum(x["usd"] for x in new_min)
+            fresh_share = fresh_usd / m_usd
+            if dd72 <= -0.25 and (growth24 is None or growth24 < 0):
+                phase = "dönüş başlıyor" if len(new_min) >= 2 and new_min_usd >= 500_000 else "yorgun çoğunluk"
+            elif fresh_share >= 0.30 or (growth24 is not None and growth24 >= 0.15):
+                phase = "taze çoğunluk"
+            else:
+                phase = "olgun çoğunluk"
+            evre = {"side": M, "n": len(mside), "against": len(oside), "phase": phase,
+                    "fresh_share": round(fresh_share, 2), "growth24": round(growth24, 3) if growth24 is not None else None,
+                    "dd72": round(dd72, 3), "new_min": len(new_min), "new_min_usd": round(new_min_usd),
+                    "addrs": sorted({x["addr"] for x in mside}), "min_addrs": sorted({x["addr"] for x in new_min}),
+                    "known_age": round(sum(1 for x in mside if x["since"]) / max(len(mside), 1), 2),
+                    "entry": (a["long_ew"] / a["long_usd"] if M == "LONG" and a["long_usd"] else
+                              a["short_ew"] / a["short_usd"] if a["short_usd"] else None)}
+        row["evre"] = evre
         # ---- toplu giriş: son X saatte kaç farklı balina aynı yöne ne kadar para soktu
         fr = fresh_raw.get(c, {})
         best = None

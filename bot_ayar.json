@@ -1,6 +1,6 @@
 {
   "mod": "gercek",
-  "sermaye": $98.62,
+  "sermaye": 98.62,
   "max_pozisyon": 4,
   "marjin_yuzde": 20,
   "min_kaldirac": 2,
@@ -29,5 +29,13 @@
   "trend_teyidi": true,
   "defter_dengesizlik_max": 0.5,
   "fonlama_max_yillik": 60,
-  "sikisma_filtresi": true
+  "sikisma_filtresi": true,
+  "sanal_defter": false,
+  "cogunluk_modu": true,
+  "cogunluk_min_balina": 4,
+  "cogunluk_oran": 2.5,
+  "cogunluk_gec_kalma": 4,
+  "donus_modu": false,
+  "donus_boyut": 0.5,
+  "yorgunlukta_azalt": true
 }
