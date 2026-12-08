@@ -7,8 +7,8 @@
   "max_kaldirac": 5,
   "islem_max_kayip_yuzde": 6,
   "min_skor": 60,
-  "gec_kalma_yuzde": 2,
-  "giris_gecerlilik_dk": 45,
+  "gec_kalma_yuzde": 6,
+  "giris_gecerlilik_dk": 0,
   "kar_al": [
     [
       1.0,
