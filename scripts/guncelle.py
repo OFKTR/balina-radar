@@ -173,26 +173,64 @@ def history_from_portfolio(addr):
     out["age_days"] = int((now_ms() - pa[0][0]) / DAY) if pa else 0
     out["perp_pnl_all"] = round(pa[-1][1]) if pa else 0
     out["dd_all"] = round(min(_max_dd(pa, sum(ava) / len(ava) if ava else 0), 5), 3)
+    old = [v for t, v in pa if t <= now_ms() - 90 * DAY]
+    base90 = [float(v) for t, v in (per.get("allTime") or {}).get("accountValueHistory", [])
+              if int(t) >= now_ms() - 90 * DAY and float(v) > 0]
+    out["pnl90"] = round(pa[-1][1] - (old[-1] if old else 0)) if pa else 0
+    out["roi90"] = round(out["pnl90"] / (sum(base90) / len(base90)), 3) if base90 else None
     out["av_now"] = float((per.get("day") or {}).get("accountValueHistory", [[0, 0]])[-1][1] or 0) \
         if (per.get("day") or {}).get("accountValueHistory") else 0
     return out
 
 
 def trade_record(addr):
-    """Son 30 günün kapanmış işlemleri + açık zararlar + pozisyon sayısı (robot tespiti)."""
+    """Son 30 günün işlem karakteri: kapanmış işlemler, açık zarar, komisyon, fonlama, işlem süresi,
+    zarardaki pozisyona ekleme, kârın kaç işlemden geldiği, coin bazında başarı, robot tespiti."""
     fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": now_ms() - 30 * DAY,
                        "aggregateByTime": True}, timeout=60)
+    fills = sorted(fills if isinstance(fills, list) else [], key=lambda f: f["time"])
     wins = losses = 0
-    gw = gl = 0.0
-    for f in fills if isinstance(fills, list) else []:
+    gw = gl = fees = 0.0
+    wins_list, per_coin = [], {}
+    pos, holds, adds, avg_down = {}, [], 0, 0
+    for f in fills:
+        coin = f.get("coin", "")
+        if coin.startswith("@"):
+            continue
         pnl = float(f.get("closedPnl") or 0)
+        fees += float(f.get("fee") or 0)
         if pnl > 0:
-            wins += 1; gw += pnl
+            wins += 1; gw += pnl; wins_list.append(pnl)
         elif pnl < 0:
             losses += 1; gl += -pnl
+        if pnl:
+            pc = per_coin.setdefault(coin, [0.0, 0])
+            pc[0] += pnl; pc[1] += 1
+        # pozisyon takibi: süre ve zarardakine ekleme
+        sz = float(f["sz"]) * (1 if f.get("side") == "B" else -1)
+        start = float(f.get("startPosition") or 0)
+        px = float(f["px"])
+        new = start + sz
+        st_ = pos.get(coin)
+        if abs(start) < 1e-12 and abs(new) > 0:
+            pos[coin] = {"t": f["time"], "entry": px}
+        elif st_ and abs(new) < 1e-9 * max(1, abs(start)):
+            holds.append(f["time"] - st_["t"]); pos.pop(coin, None)
+        elif st_ and abs(new) > abs(start) and (new > 0) == (start > 0):
+            adds += 1
+            if (start > 0 and px < st_["entry"]) or (start < 0 and px > st_["entry"]):
+                avg_down += 1                                  # zarardaki pozisyona ekleme
+            st_["entry"] = (abs(start) * st_["entry"] + abs(sz) * px) / abs(new)
+        elif st_ and (new > 0) != (start > 0) and abs(new) > 0:
+            holds.append(f["time"] - st_["t"]); pos[coin] = {"t": f["time"], "entry": px}
     n = wins + losses
-    # Açık pozisyonlardaki zarar da kayıptır: bazı balinalar kârı kapatıp zararı hiç kapatmaz,
-    # böylece kâğıt üstünde %100 kazanma görünür.
+    funding = 0.0
+    try:
+        fu = post_info({"type": "userFunding", "user": addr, "startTime": now_ms() - 30 * DAY})
+        funding = sum(float((x.get("delta") or {}).get("usdc") or 0) for x in fu if isinstance(x, dict))
+    except Exception:
+        pass
+    # açık pozisyonlardaki zarar da kayıptır (zararı kapatmayıp bekletenleri yakalar)
     open_loss, n_pos = 0.0, 0
     try:
         cs = post_info({"type": "clearinghouseState", "user": addr})
@@ -203,11 +241,36 @@ def trade_record(addr):
         pass
     loss_all = gl + open_loss
     pf = round(gw / loss_all, 2) if loss_all > 0 else (9.99 if gw > 0 else None)
+    holds.sort()
+    top3 = sum(sorted(wins_list, reverse=True)[:3]) / gw if gw > 0 else None
+    coins_good = sorted(((c, round(v[0]), v[1]) for c, v in per_coin.items() if v[1] >= 3), key=lambda x: -x[1])
     return {"closes": n, "win_rate": round(wins / n, 3) if n else None, "pf": min(pf, 9.99) if pf else pf,
             "pf_realized": round(gw / gl, 2) if gl > 0 else None, "open_loss": round(open_loss),
             "hides_losses": open_loss > max(gl, 1) * 2 and open_loss > 0.25 * gw,
-            "n_pos": n_pos, "realized30": round(gw - gl),
-            "fills_capped": isinstance(fills, list) and len(fills) >= 2000}
+            "n_pos": n_pos, "realized30": round(gw - gl), "fees30": round(fees), "funding30": round(funding),
+            "net30": round(gw - gl - fees + funding),
+            "hold_h": round(holds[len(holds) // 2] / H, 1) if holds else None,
+            "avg_down": round(avg_down / adds, 2) if adds >= 3 else None,
+            "top3_share": round(top3, 2) if top3 is not None else None,
+            "coin_stats": {c: [p_, k] for c, p_, k in coins_good[:12] + coins_good[-6:]},
+            "fills_capped": len(fills) >= 2000}
+
+
+def whale_score(c):
+    """0-100 balina puanı. Her parça ayrı tutulur ki neden yüksek/düşük olduğu görülsün."""
+    mr = c.get("month_ratio") if c.get("month_ratio") is not None else 0.5
+    pf = c.get("pf")
+    parts = {
+        "uzun_vade": round(mr * 15 + min(c.get("age_days", 0) / 730, 1) * 10, 1),                 # 25
+        "istikrar": round(max(0.0, min(1.0, c.get("consistency", 0.5))) * 15, 1),                   # 15
+        "kar_kalitesi": round((min(max((pf or 1) - 1, 0) / 1.5, 1) * 12 if pf is not None else 5)
+                              + (8 if (c.get("net30") or 0) > 0 else 0 if c.get("net30") is not None else 4), 1),  # 20
+        "risk": round((1 - min(c.get("dd_all", 0.5), 1)) * 12 + (1 - min(c.get("max_dd", 0.5), 1)) * 8, 1),    # 20
+        "davranis": round((1 - (c.get("avg_down") if c.get("avg_down") is not None else 0.4)) * 8
+                          + (1 - (c.get("top3_share") if c.get("top3_share") is not None else 0.5)) * 7
+                          + (0 if c.get("hides_losses") else 5), 1),                                  # 20
+    }
+    return round(sum(parts.values())), parts
 
 
 def pick_whales(errors, st):
@@ -286,16 +349,16 @@ def pick_whales(errors, st):
     fetched_f = 0
     for c in pool[:C["FILL_CHECK_CANDIDATES"]]:
         ce = cache.setdefault(c["addr"], {"_t": tnow})
-        if ce.get("fills") and tnow - ce.get("_tf", 0) < ttl:
-            c.update(ce["fills"]); continue
+        if ce.get("fills2") and tnow - ce.get("_tf", 0) < ttl:
+            c.update(ce["fills2"]); continue
         if fetched_f >= C["PER_RUN_FILLS"]:
             complete = False
-            if ce.get("fills"):
-                c.update(ce["fills"])
+            if ce.get("fills2"):
+                c.update(ce["fills2"])
             continue
         try:
             fr_ = trade_record(c["addr"])
-            ce.update({"fills": fr_, "_tf": tnow})
+            ce.update({"fills2": fr_, "_tf": tnow})
             c.update(fr_)
             fetched_f += 1
         except Exception as e:
@@ -311,15 +374,19 @@ def pick_whales(errors, st):
         if c["n_pos"] > C["MAX_POSITIONS"]:
             c["reject"].append(f"robot hesap ({c['n_pos']} pozisyon)")
         if "n_pos" in c and c.get("_has_fills", "closes" in c) and c["closes"] < C["MIN_ACTIVE_CLOSES"] and c["n_pos"] == 0 \
-                and c in pool[:C["FILL_CHECK_CANDIDATES"]] and cache.get(c["addr"], {}).get("fills"):
+                and c in pool[:C["FILL_CHECK_CANDIDATES"]] and cache.get(c["addr"], {}).get("fills2"):
             c["reject"].append("aktif değil (son 30 günde işlem yok)")
         if pf is not None and c["closes"] >= C["MIN_CLOSES_FOR_PF"]:
             c["skill"] = round(c["skill"] + min(max(pf - 1, -1), 2) * 0.05, 4)
-    good = sorted([c for c in checked if not c["reject"] and cache.get(c["addr"], {}).get("fills")],
-                  key=lambda x: -x["skill"])
+    for c in checked:
+        c["puan"], c["puan_parts"] = whale_score(c)
+        if c.get("avg_down") is not None and c["avg_down"] > 0.6 and (c.get("closes") or 0) >= 10 and not c.get("proven"):
+            c["reject"].append("zarardaki pozisyonlarına sürekli ekleme yapıyor")
+    good = sorted([c for c in checked if not c["reject"] and cache.get(c["addr"], {}).get("fills2")],
+                  key=lambda x: -x["puan"])
     chosen = good[:C["WHALE_COUNT"]]
     if len(chosen) < C["WHALE_COUNT"]:
-        rest = [c for c in pool if c not in chosen and not c["reject"] and cache.get(c["addr"], {}).get("fills")]
+        rest = [c for c in pool if c not in chosen and not c["reject"] and cache.get(c["addr"], {}).get("fills2")]
         chosen += rest[:C["WHALE_COUNT"] - len(chosen)]
     have = {c["addr"] for c in chosen}
     for addr in C["MANUAL_WHALES"]:
@@ -329,14 +396,8 @@ def pick_whales(errors, st):
                            "max_dd": 0, "skill": 0.3, "months": 0, "win_months": 0, "month_ratio": None,
                            "age_days": 0, "dd_all": 0, "proven": False})
     for c in chosen:
-        mr = c.get("month_ratio") if c.get("month_ratio") is not None else 0.5
-        w = 0.4 + 0.5 * max(0.0, min(1.0, c["consistency"])) + 0.5 * mr + (0.15 if c.get("proven") else 0)
-        pf = c.get("pf")
-        if pf is not None and c.get("closes", 0) >= C["MIN_CLOSES_FOR_PF"]:
-            w += max(-0.3, min(0.2, (pf - 1.3) * 0.2))
-        if c.get("hides_losses"):
-            w *= 0.6
-        c["weight"] = round(max(0.4, min(1.6, w)), 2)
+        c.setdefault("puan", whale_score(c)[0])
+        c["weight"] = round(max(0.4, min(1.6, 0.4 + c["puan"] / 100 * 1.2)), 2)   # puan 0→0.4x, 100→1.6x
     rej = [c for c in checked if c["reject"]]
     reasons = {}
     for c in rej:
@@ -347,6 +408,7 @@ def pick_whales(errors, st):
             key = "robot hesap" if key.startswith("robot") else key
             key = "zarar ettiriyor" if key.startswith("zarar") else key
             key = "aktif değil" if key.startswith("aktif") else key
+            key = "zarardakine ekleme yapıyor" if key.startswith("zarardaki") else key
             reasons[key] = reasons.get(key, 0) + 1
     return chosen, len(cands), len(checked), len(rej), reasons, complete
 
@@ -540,10 +602,10 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 5 or not st.get("sel_complete", True):
+            or st.get("sel_v") != 6 or not st.get("sel_complete", True):
         try:
             whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
-            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 5
+            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 6
             st["sel_complete"] = complete
             if whales:
                 old = {w["addr"] for w in st["whales"]}
@@ -553,7 +615,7 @@ def run():
                                            "verb": f"Listeye yeni balina girdi (aylık %{w['month_roi']*100:+.0f}, "
                                                    f"istikrar %{w['consistency']*100:.0f})"})
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 5
+                st["sel_v"] = 6
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
@@ -661,7 +723,9 @@ def run():
                                                   "max_dd", "weight", "pf", "win_rate", "closes",
                                                   "realized30", "open_loss", "hides_losses", "months",
                                                   "win_months", "month_ratio", "age_days", "dd_all", "proven",
-                                                  "perp_pnl_all")},
+                                                  "perp_pnl_all", "puan", "puan_parts", "fees30", "funding30",
+                                                  "net30", "hold_h", "avg_down", "top3_share", "coin_stats",
+                                                  "pnl90", "roi90")},
                      "spot_hedge": spot_h, "spot": {k: round(v) for k, v in spot.items() if v >= 50_000},
                      "rank": rank, "av": round(av or w["av"]), "pos": pos,
                      "long_usd": L, "short_usd": S, "hedge_ratio": round(hr_show, 3), "major": major,
@@ -673,8 +737,11 @@ def run():
     # 4) coin özeti
     agg = {}
     for w in wout:
-        wt = w.get("weight") or 1
         for p in w["pos"]:
+            wt = w.get("weight") or 1
+            cs_ = (w.get("coin_stats") or {}).get(p["coin"])
+            if cs_ and cs_[1] >= 5:                              # bu balina bu coinde nasıl?
+                wt *= 0.5 if cs_[0] < 0 else 1.15
             a = agg.setdefault(p["coin"], {"long_n": 0, "short_n": 0, "long_usd": 0, "short_usd": 0,
                                            "long_ew": 0.0, "short_ew": 0.0, "long_upnl": 0, "short_upnl": 0,
                                            "dir_long": 0, "dir_short": 0, "hedge_long": 0, "hedge_short": 0,
@@ -700,8 +767,9 @@ def run():
         if t >= t0 - DAY:
             flow24[coin] = flow24.get(coin, 0) + usd
         if len(f) >= 6 and t >= t0 - C["FRESH_HOURS"] * H:
-            d = fresh_raw.setdefault(coin, {}).setdefault(f[4], [0.0, 0.0, 0.0])   # net$, |$|*px, |$|
+            d = fresh_raw.setdefault(coin, {}).setdefault(f[4], [0.0, 0.0, 0.0, t, t])   # net$, |$|*px, |$|, ilk, son
             d[0] += usd; d[1] += abs(usd) * f[5]; d[2] += abs(usd)
+            d[3] = min(d[3], t); d[4] = max(d[4], t)
 
     order = sorted(agg, key=lambda c: -(agg[c]["long_usd"] + agg[c]["short_usd"]))
     chosen = list(C["ALWAYS_COINS"])
@@ -793,7 +861,8 @@ def run():
             if ws and (best is None or usd_ > best["usd"]):
                 gross = sum(v[2] for v in ws.values())
                 best = {"side": side_, "whales": len(ws), "usd": round(usd_), "addrs": sorted(ws),
-                        "avg_px": (sum(v[1] for v in ws.values()) / gross) if gross else None}
+                        "avg_px": (sum(v[1] for v in ws.values()) / gross) if gross else None,
+                        "first_t": min(v[3] for v in ws.values()), "last_t": max(v[4] for v in ws.values())}
         if best:
             best["trigger"] = best["whales"] >= C["FRESH_MIN_WHALES"] and best["usd"] >= C["FRESH_MIN_USD"]
         row["fresh"] = best

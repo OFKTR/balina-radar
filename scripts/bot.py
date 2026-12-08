@@ -41,7 +41,7 @@ DEFAULTS = {
     "max_kaldirac": 5,
     "islem_max_kayip_yuzde": 6,      # stop olursa sermayenin en fazla yüzde kaçı gider
     "min_skor": 60,                  # coinin fırsat skoru en az bu olmalı
-    "gec_kalma_yuzde": 3,            # fiyat balinaların giriş fiyatından bu kadar kaçtıysa girme
+    "gec_kalma_yuzde": 2,            # fiyat balinaların giriş fiyatından bu kadar kaçtıysa girme
     "giris_gecerlilik_dk": 45,       # toplu giriş görüldükten sonra en geç kaç dakika içinde girilir
     "kar_al": [[1.0, 30], [2.0, 30]],  # [stop mesafesinin kaç katı, pozisyonun yüzde kaçı]
     "iz_stop_kat": 1.5,              # son kısım: zirveden stop mesafesinin 1,5 katı geri gelirse kapat
@@ -50,6 +50,11 @@ DEFAULTS = {
     "gunluk_max_kayip_yuzde": 15,    # gün içinde bu kadar kayıpta yeni işlem açma
     "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
     "stop_sonrasi_bekle_saat": 6,    # bir coinde stop olunca o coine bu kadar saat girme
+    "max_ayni_yon": 3,               # aynı yönde (hepsi long ya da hepsi short) en fazla kaç işlem
+    "trend_teyidi": True,            # fiyat 1 saatlik 50 mumluk ortalamanın ters tarafındaysa girme (skor 80+ hariç)
+    "defter_dengesizlik_max": 0.5,   # emir defterinde %1 içinde karşı taraf bu kadar ağırsa girme (0-1)
+    "fonlama_max_yillik": 60,        # bizim ödeyeceğimiz fonlama yıllık %60'tan fazlaysa girme
+    "sikisma_filtresi": True,        # fiyat balinaların tersine %5+ gitmiş ve açık pozisyon artıyorsa girme
 }
 FEE = 0.00045       # taker komisyonu
 SLIP = 0.0008       # sanal kayma
@@ -220,6 +225,13 @@ class Real:
                 return abs(float(p["szi"]))
         return 0.0
 
+    def liq_of(self, coin):
+        for ap in self._st(fresh=True).get("assetPositions", []):
+            p = ap["position"]
+            if p["coin"] == coin and p.get("liquidationPx"):
+                return float(p["liquidationPx"])
+        return None
+
     def entry_of(self, coin):
         for ap in self._st().get("assetPositions", []):
             p = ap["position"]
@@ -351,6 +363,15 @@ def manage(book, be, coins, mids, whale_pos, cfg):
         if not px:
             continue
         s = sgn(pos["side"])
+        # fonlama (sanal defter): long'lar pozitif fonlamada öder, short'lar alır
+        if be.name == "sanal":
+            apr = (coins.get(coin) or {}).get("funding_apr") or 0
+            last = pos.get("fund_t", pos["t"])
+            hrs = (now_ms() - last) / 3600_000
+            cost = pos["sz"] * px * (apr / 100 / (24 * 365)) * hrs * s
+            book["cash"] -= cost
+            pos["fund_paid"] = pos.get("fund_paid", 0) + cost
+            pos["fund_t"] = now_ms()
         # 1) stop çalıştı mı
         if be.stop_hit(coin, pos, px):
             if (pos["stop"] - pos["entry"]) * s < 0:                  # zararla kapanan stop → bekleme
@@ -427,6 +448,50 @@ def manage(book, be, coins, mids, whale_pos, cfg):
                 pos["sl_oid"] = be.set_stop(coin, pos, trail)
 
 
+def skip(st, coin, why):
+    st.setdefault("skips", {})[coin] = {"t": now_ms(), "why": why}
+
+
+def ema(vals, n):
+    k = 2 / (n + 1)
+    e = vals[0]
+    for v in vals[1:]:
+        e = v * k + e * (1 - k)
+    return e
+
+
+def market_checks(coin, side, px, score, cfg, st):
+    """Trend ve emir defteri teyidi. (geçti_mi, not)"""
+    s = sgn(side)
+    if cfg["trend_teyidi"]:
+        try:
+            cs = G.post_info({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1h",
+                                                                  "startTime": now_ms() - 4 * 24 * 3600_000,
+                                                                  "endTime": now_ms()}})
+            closes = [float(x["c"]) for x in cs][-80:]
+            if len(closes) >= 50:
+                e50 = ema(closes, 50)
+                if (px - e50) * s < 0 and score < 80:
+                    skip(st, coin, f"trend tersine: fiyat 1s/50 ortalamanın {'altında' if s > 0 else 'üstünde'}")
+                    return False
+        except Exception:
+            pass
+    try:
+        book = G.post_info({"type": "l2Book", "coin": coin})
+        bids, asks = book["levels"]
+        bid = sum(float(x["px"]) * float(x["sz"]) for x in bids if float(x["px"]) >= px * 0.99)
+        ask = sum(float(x["px"]) * float(x["sz"]) for x in asks if float(x["px"]) <= px * 1.01)
+        if bid + ask > 0:
+            imb = (bid - ask) / (bid + ask)
+            st.setdefault("book_imb", {})[coin] = round(imb, 2)
+            if imb * s < -cfg["defter_dengesizlik_max"]:
+                skip(st, coin, f"emir defteri ters: %1 içinde {'satış' if s > 0 else 'alış'} tarafı çok ağır ({imb:+.2f})")
+                return False
+    except Exception:
+        pass
+    return True
+
+
 def find_entries(book, coins, mids, cfg, st, t0):
     out = []
     for coin, c in coins.items():
@@ -446,8 +511,20 @@ def find_entries(book, coins, mids, cfg, st, t0):
         px = mids.get(coin) or c.get("price")
         if not px or not fr.get("avg_px"):
             continue
-        away = (px / fr["avg_px"] - 1) * 100 * sgn(fr["side"])
+        s = sgn(fr["side"])
+        away = (px / fr["avg_px"] - 1) * 100 * s
         if away > cfg["gec_kalma_yuzde"]:
+            skip(st, coin, f"geç kalındı: fiyat balinaların girişinden %{away:.1f} uzakta")
+            continue
+        # ters işlem / sıkışma: fiyat balinaların tersine gidiyor ve açık pozisyon şişiyor
+        if cfg["sikisma_filtresi"] and c.get("chg24") is not None and c.get("oi_chg24") is not None:
+            if c["chg24"] * s < -5 and c["oi_chg24"] > 5:
+                skip(st, coin, f"sıkışma riski: fiyat 24s'te %{c['chg24']:+.1f}, açık pozisyon %{c['oi_chg24']:+.0f}")
+                continue
+        # fonlama maliyeti
+        apr = c.get("funding_apr")
+        if apr is not None and apr * s > cfg["fonlama_max_yillik"]:
+            skip(st, coin, f"fonlama çok pahalı (yıllık %{apr:.0f})")
             continue
         out.append((c["score"], coin, c, fr, px))
     out.sort(key=lambda x: -x[0])
@@ -507,6 +584,16 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
         for score, coin, c, fr, px in find_entries(book, coins, mids, cfg, st, t0):
             if len(book["positions"]) >= cfg["max_pozisyon"]:
                 break
+            same = sum(1 for p_ in book["positions"].values() if p_["side"] == fr["side"])
+            if same >= cfg["max_ayni_yon"]:
+                skip(st, coin, f"aynı yönde zaten {same} işlem var")
+                continue
+            ck = st.setdefault("mcheck", {}).get(coin + fr["side"])
+            if ck is None or t0 - ck[0] > 4 * 60_000:
+                ck = [t0, market_checks(coin, fr["side"], px, score, cfg, st)]
+                st["mcheck"][coin + fr["side"]] = ck
+            if not ck[1]:
+                continue
             mx = be.max_lev(coin, c)
             if mx <= 0:
                 continue
@@ -534,9 +621,19 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                    "margin": round(sz * fill / lev, 2), "d": d, "stop": fill * (1 - d * s), "t": now_ms(),
                    "best": fill, "tp_done": 0, "realized": 0.0, "exits": [], "score": score,
                    "cohort": fr.get("addrs", []), "cohort_peak": 0.0, "trigger": {
-                       "whales": fr["whales"], "usd": fr["usd"], "avg_px": fr["avg_px"]}}
+                       "whales": fr["whales"], "usd": fr["usd"], "avg_px": fr["avg_px"],
+                       "gecikme_dk": round((now_ms() - fr["last_t"]) / 60_000, 1) if fr.get("last_t") else None,
+                       "ilk_balina_dk": round((now_ms() - fr["first_t"]) / 60_000, 1) if fr.get("first_t") else None,
+                       "sapma_yuzde": round((fill / fr["avg_px"] - 1) * 100 * s, 2) if fr.get("avg_px") else None,
+                       "defter": st.get("book_imb", {}).get(coin)}}
             book["positions"][coin] = pos
             book.setdefault("used", {})[coin + fr["side"]] = st["seen"].get(coin + fr["side"])
+            if name == "gercek":                                        # stop likidasyondan önce mi
+                liq = be.liq_of(coin)
+                if liq and ((s > 0 and pos["stop"] <= liq * 1.005) or (s < 0 and pos["stop"] >= liq * 0.995)):
+                    pos["stop"] = fill - (fill - liq) * 0.7
+                    log(book, f"{coin} stop likidasyona çok yakındı, {pos['stop']:.6g}'e çekildi (likidasyon {liq:.6g})")
+                pos["liq"] = liq
             try:
                 pos["sl_oid"] = be.set_stop(coin, pos, pos["stop"])
             except Exception as e:
@@ -558,7 +655,8 @@ def summarize(book, mids):
         px = mids.get(c, p["entry"])
         u = p["sz"] * (px - p["entry"]) * sgn(p["side"])
         pos.append({**{k: p.get(k) for k in ("coin", "side", "entry", "lev", "margin", "stop", "t", "tp_done",
-                                             "score", "trigger", "cohort_ratio", "R", "realized", "exits")},
+                                             "score", "trigger", "cohort_ratio", "R", "realized", "exits",
+                                             "fund_paid", "liq")},
                     "px": px, "usd": round(p["sz"] * px, 2), "upnl": round(u, 2), "left_pct": round(p["sz"] / p["sz0"] * 100),
                     "cohort_n": len(p.get("cohort", []))})
     return {"equity": round(eq, 2), "start": book["start"], "pnl": round(eq - book["start"], 2),
@@ -580,6 +678,7 @@ def main():
     st.setdefault("books", {})
     st.setdefault("seen", {})
     st["seen"] = {k: v for k, v in st["seen"].items() if t0 - v < 24 * 3600_000}
+    st["skips"] = {k: v for k, v in st.get("skips", {}).items() if t0 - v["t"] < 3 * 3600_000}
     st["cfg_hash"] = hashlib.md5(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:10]
     errors = []
     if not data or not data.get("coins"):
@@ -669,7 +768,8 @@ def main():
            "cfg": {k: cfg[k] for k in DEFAULTS},
            "books": {n: summarize(b, mids) for n, b in st["books"].items()},
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"),
-                      "sig_side": c.get("sig_side")} for c in data["coins"] if c.get("fresh")]}
+                      "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}
+                     for c in data["coins"] if c.get("fresh")]}
     with open(BOT_PUBLIC, "w", encoding="utf-8") as f:
         json.dump(pub, f, ensure_ascii=False, separators=(",", ":"))
     sb = pub["books"].get("sanal", {})
