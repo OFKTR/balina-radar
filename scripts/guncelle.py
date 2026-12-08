@@ -29,14 +29,21 @@ CONFIG = {
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
-    "CANDIDATES_TO_CHECK": 45,        # istikrar kontrolü yapılacak aday sayısı
+    "CANDIDATES_TO_CHECK": 160,       # uzun dönem geçmişi incelenecek aday sayısı
+    "HIGH_MONTH_ROI": 0.60,           # bu ay bundan fazla kazanan ancak "kanıtlanmış"sa kabul edilir
+    "PROVEN_DAYS": 365,               # kanıtlanmış: en az 1 yıllık geçmiş
+    "PROVEN_MONTHS": 10,              # ... en az 10 aktif ay
+    "PROVEN_MONTH_RATIO": 0.70,       # ... ayların en az %70'i kârlı
+    "PROVEN_MAX_DD": 0.50,            # ... tüm geçmişteki en büyük düşüş %50'den az
+    "MAX_MONTH_DD": 0.50,             # ay içinde hesabının yarısından fazlasını kaybeden elenir
+    "MAX_POSITIONS": 30,              # bundan fazla açık pozisyon = robot / piyasa yapıcı
     "MIN_ACCOUNT_VALUE": 1_000_000,
     "MIN_ALLTIME_PNL": 1_000_000,
     "MAX_MONTH_ROI": 2.0,
     "MIN_WEEK_ROI": -0.10,
     "MAX_VOLUME_RATIO": 150,
     "MIN_CONSISTENCY": 0.45,          # 30 günün en az %45'i kârlı kapanmış olsun
-    "FILL_CHECK_CANDIDATES": 30,      # işlem karnesi çıkarılacak aday sayısı
+    "FILL_CHECK_CANDIDATES": 35,      # işlem karnesi çıkarılacak aday sayısı
     "MIN_PROFIT_FACTOR": 1.0,         # kâr faktörü bunun altındaysa (zarar ettiren balina) listeye alma
     "MIN_CLOSES_FOR_PF": 10,          # karne için en az bu kadar kapanmış işlem olsun
     "FRESH_HOURS": 2,                 # "toplu giriş" penceresi (saat)
@@ -115,36 +122,60 @@ def save_json(path, obj):
 
 
 # ============================================================ balina seçimi
-def consistency_from_portfolio(addr):
-    """30 günlük kâr geçmişinden: kârlı gün oranı, en büyük düşüş, gün sayısı."""
+def _monthly(points):
+    """Kümülatif kâr noktalarından aylık değişimler."""
+    by_m = {}
+    for t, v in points:
+        by_m[t // (30 * DAY)] = v
+    ms = sorted(by_m)
+    return [by_m[b] - by_m[a] for a, b in zip(ms, ms[1:])]
+
+
+def _max_dd(points, base):
+    peak, mdd = -1e18, 0.0
+    for _, v in points:
+        peak = max(peak, v)
+        mdd = max(mdd, peak - v)
+    return mdd / base if base > 0 else 0
+
+
+def history_from_portfolio(addr):
+    """Son 30 gün + tüm geçmiş (vadeli işlem kârı): istikrar, kârlı ay oranı, yaş, en büyük düşüş."""
     data = post_info({"type": "portfolio", "user": addr})
     per = {k: v for k, v in data} if isinstance(data, list) else {}
+    out = {}
+    # --- son 30 gün
     m = per.get("perpMonth") or per.get("month") or {}
     pnl = [(int(t), float(v)) for t, v in m.get("pnlHistory", [])]
-    avh = [float(v) for _, v in m.get("accountValueHistory", [])]
-    if len(pnl) < 3:
-        return None
+    avh = [float(v) for _, v in m.get("accountValueHistory", []) if float(v) > 0]
     by_day = {}
     for t, v in pnl:
-        by_day[t // DAY] = v                       # her günün son kümülatif kârı
+        by_day[t // DAY] = v
     days = sorted(by_day)
     deltas = [by_day[d] - by_day[p] for p, d in zip(days, days[1:])]
     active = [x for x in deltas if abs(x) > 1]
-    pos_days = sum(1 for x in active if x > 0)
-    cons = pos_days / len(active) if active else 0
-    # en büyük düşüş (kümülatif kârdan), ortalama hesap büyüklüğüne oranla
-    peak, mdd = -1e18, 0.0
-    for _, v in pnl:
-        peak = max(peak, v)
-        mdd = max(mdd, peak - v)
-    base = (sum(avh) / len(avh)) if avh else 0
-    dd = mdd / base if base > 0 else 0
-    return {"consistency": round(cons, 3), "win_days": pos_days, "days": len(active),
-            "max_dd": round(min(dd, 5), 3)}
+    out["win_days"] = sum(1 for x in active if x > 0)
+    out["days"] = len(active)
+    out["consistency"] = round(out["win_days"] / len(active), 3) if active else 0.5
+    out["max_dd"] = round(min(_max_dd(pnl, sum(avh) / len(avh) if avh else 0), 5), 3)
+    # --- tüm geçmiş (vadeli işlem)
+    a = per.get("perpAllTime") or {}
+    pa = [(int(t), float(v)) for t, v in a.get("pnlHistory", [])]
+    ava = [float(v) for _, v in (per.get("allTime") or {}).get("accountValueHistory", []) if float(v) > 0]
+    months = [x for x in _monthly(pa) if abs(x) > 1000]
+    out["months"] = len(months)
+    out["win_months"] = sum(1 for x in months if x > 0)
+    out["month_ratio"] = round(out["win_months"] / len(months), 3) if months else None
+    out["age_days"] = int((now_ms() - pa[0][0]) / DAY) if pa else 0
+    out["perp_pnl_all"] = round(pa[-1][1]) if pa else 0
+    out["dd_all"] = round(min(_max_dd(pa, sum(ava) / len(ava) if ava else 0), 5), 3)
+    out["av_now"] = float((per.get("day") or {}).get("accountValueHistory", [[0, 0]])[-1][1] or 0) \
+        if (per.get("day") or {}).get("accountValueHistory") else 0
+    return out
 
 
 def trade_record(addr):
-    """Son 30 günün kapanmış işlemleri: kazanma oranı, kâr faktörü, net kâr."""
+    """Son 30 günün kapanmış işlemleri + açık zararlar + pozisyon sayısı (robot tespiti)."""
     fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": now_ms() - 30 * DAY,
                        "aggregateByTime": True}, timeout=60)
     wins = losses = 0
@@ -157,12 +188,13 @@ def trade_record(addr):
             losses += 1; gl += -pnl
     n = wins + losses
     # Açık pozisyonlardaki zarar da kayıptır: bazı balinalar kârı kapatıp zararı hiç kapatmaz,
-    # böylece kâğıt üstünde %100 kazanma görünür. Bunu yakalamak için açık zarar da hesaba katılır.
-    open_loss = 0.0
+    # böylece kâğıt üstünde %100 kazanma görünür.
+    open_loss, n_pos = 0.0, 0
     try:
         cs = post_info({"type": "clearinghouseState", "user": addr})
-        open_loss = -sum(min(0.0, float(ap["position"].get("unrealizedPnl") or 0))
-                         for ap in cs.get("assetPositions", []))
+        aps = cs.get("assetPositions", [])
+        n_pos = len(aps)
+        open_loss = -sum(min(0.0, float(ap["position"].get("unrealizedPnl") or 0)) for ap in aps)
     except Exception:
         pass
     loss_all = gl + open_loss
@@ -170,7 +202,8 @@ def trade_record(addr):
     return {"closes": n, "win_rate": round(wins / n, 3) if n else None, "pf": min(pf, 9.99) if pf else pf,
             "pf_realized": round(gw / gl, 2) if gl > 0 else None, "open_loss": round(open_loss),
             "hides_losses": open_loss > max(gl, 1) * 2 and open_loss > 0.25 * gw,
-            "realized30": round(gw - gl), "fills_capped": isinstance(fills, list) and len(fills) >= 2000}
+            "n_pos": n_pos, "realized30": round(gw - gl),
+            "fills_capped": isinstance(fills, list) and len(fills) >= 2000}
 
 
 def pick_whales(errors):
@@ -188,69 +221,93 @@ def pick_whales(errors):
             continue
         if av < C["MIN_ACCOUNT_VALUE"] or ap < C["MIN_ALLTIME_PNL"]:
             continue
-        if mp <= 0 or mr > C["MAX_MONTH_ROI"] or wr < C["MIN_WEEK_ROI"]:
+        if mp < -0.10 * av or wr < C["MIN_WEEK_ROI"]:        # bu ay hafif ekside olabilir, uzun vade önemli
             continue
         if mv <= 0 or mv / av > C["MAX_VOLUME_RATIO"]:
             continue
         cands.append({"addr": r["ethAddress"].lower(), "name": r.get("displayName") or "",
                       "av": av, "month_roi": mr, "week_roi": wr, "month_pnl": mp, "alltime_pnl": ap,
-                      "pre": mr * 0.6 + wr * 0.3 + min(ap / av, 5) * 0.02})
+                      # ön sıralama: uzun vadeli kâr/hesap oranı ağırlıklı, bu ay ikinci planda
+                      "pre": min(ap / av, 10) * 0.5 + max(-0.2, min(mr, 1.0)) * 0.5})
     cands.sort(key=lambda x: -x["pre"])
     checked = []
     for c in cands[:C["CANDIDATES_TO_CHECK"]]:
         try:
-            q = consistency_from_portfolio(c["addr"])
+            c.update(history_from_portfolio(c["addr"]))
         except Exception as e:
-            errors.append(f"istikrar {c['addr'][:8]}: {e}")
-            q = None
-        sleep(0.12)
-        if q is None:
-            q = {"consistency": 0.5, "win_days": 0, "days": 0, "max_dd": 0}
-        c.update(q)
-        # istikrar puanı: kârlı gün oranı en önemli, sonra aylık getiri, düşüş cezası
-        c["skill"] = round(q["consistency"] * 0.6 + min(c["month_roi"], 1) * 0.3
-                           + min(c["alltime_pnl"] / max(c["av"], 1), 3) / 3 * 0.1
-                           - min(q["max_dd"], 1) * 0.2, 4)
+            errors.append(f"geçmiş {c['addr'][:8]}: {e}")
+            continue
+        sleep(1.2)                                       # API limiti
+        # kanıtlanmış: uzun süredir, ayların çoğunda kazanan, büyük düşüş yaşamayan
+        c["proven"] = (c["age_days"] >= C["PROVEN_DAYS"] and c["months"] >= C["PROVEN_MONTHS"]
+                       and (c["month_ratio"] or 0) >= C["PROVEN_MONTH_RATIO"] and c["dd_all"] < C["PROVEN_MAX_DD"])
+        reasons = []
+        if c["perp_pnl_all"] < C["MIN_ALLTIME_PNL"] * 0.5:
+            reasons.append("kârı vadeli işlemden değil (coin sahibi)")
+        if c["month_roi"] > C["HIGH_MONTH_ROI"] and not c["proven"]:
+            reasons.append(f"bu ay %{c['month_roi']*100:.0f}, uzun geçmişi yok (şans olabilir)")
+        if c["max_dd"] > C["MAX_MONTH_DD"] and not c["proven"]:
+            reasons.append(f"ay içinde %{c['max_dd']*100:.0f} düşüş")
+        if c["dd_all"] > 1.0 and not c["proven"]:
+            reasons.append("geçmişte hesabını sıfırlayacak kadar kaybetmiş")
+        c["reject"] = reasons
+        mr = c["month_ratio"] if c["month_ratio"] is not None else 0.5
+        c["skill"] = round(0.30 * c["consistency"] + 0.30 * mr + 0.15 * min(c["age_days"] / 730, 1)
+                           + 0.15 * max(0.0, min(c["month_roi"], 1.0)) + 0.10 * min(c["perp_pnl_all"] / max(c["av"], 1) / 5, 1)
+                           - 0.25 * min(c["dd_all"], 1) + (0.08 if c["proven"] else 0), 4)
         checked.append(c)
-    # işlem karnesi: en iyi adayların kapanmış işlemlerine bak (zarar ettirenleri ele)
-    checked.sort(key=lambda x: -x["skill"])
-    for c in checked[:C["FILL_CHECK_CANDIDATES"]]:
+    # işlem karnesi: en iyi adayların kapanmış işlemleri (ağır sorgu, sınırlı sayıda)
+    pool = sorted([c for c in checked if not c["reject"]], key=lambda x: -x["skill"])
+    for c in pool[:C["FILL_CHECK_CANDIDATES"]]:
         try:
             c.update(trade_record(c["addr"]))
         except Exception as e:
             errors.append(f"karne {c['addr'][:8]}: {e}")
-        sleep(4)                                         # API limiti: bu sorgu ağır
+        sleep(4)
     for c in checked:
-        c.setdefault("closes", 0); c.setdefault("pf", None); c.setdefault("win_rate", None)
-        c.setdefault("realized30", None); c.setdefault("open_loss", 0); c.setdefault("hides_losses", False)
+        for k, v in (("closes", 0), ("pf", None), ("win_rate", None), ("realized30", None), ("open_loss", 0),
+                     ("hides_losses", False), ("n_pos", 0)):
+            c.setdefault(k, v)
         pf = c["pf"]
-        c["bad"] = (pf is not None and pf < C["MIN_PROFIT_FACTOR"]
-                    and (c["closes"] >= C["MIN_CLOSES_FOR_PF"] or c["open_loss"] > 50_000))
+        if pf is not None and pf < C["MIN_PROFIT_FACTOR"] and (c["closes"] >= C["MIN_CLOSES_FOR_PF"] or c["open_loss"] > 50_000):
+            c["reject"].append(f"zarar ettiriyor (kâr faktörü {pf})")
+        if c["n_pos"] > C["MAX_POSITIONS"]:
+            c["reject"].append(f"robot hesap ({c['n_pos']} pozisyon)")
         if pf is not None and c["closes"] >= C["MIN_CLOSES_FOR_PF"]:
-            c["skill"] = round(c["skill"] + min(max(pf - 1, -1), 2) * 0.15, 4)
-    good = [c for c in checked if not c["bad"] and (c["consistency"] >= C["MIN_CONSISTENCY"] or c["days"] < 5)]
-    good.sort(key=lambda x: -x["skill"])
+            c["skill"] = round(c["skill"] + min(max(pf - 1, -1), 2) * 0.05, 4)
+    good = sorted([c for c in checked if not c["reject"] and "pf" in c and c.get("closes") is not None
+                   and c in pool[:C["FILL_CHECK_CANDIDATES"]]], key=lambda x: -x["skill"])
     chosen = good[:C["WHALE_COUNT"]]
-    if len(chosen) < C["WHALE_COUNT"]:                 # yeterli istikrarlı yoksa kalanlarla doldur
-        rest = [c for c in sorted(checked, key=lambda x: -x["skill"]) if c not in chosen and not c["bad"]]
+    if len(chosen) < C["WHALE_COUNT"]:
+        rest = [c for c in pool if c not in chosen and not c["reject"]]
         chosen += rest[:C["WHALE_COUNT"] - len(chosen)]
     have = {c["addr"] for c in chosen}
     for addr in C["MANUAL_WHALES"]:
         if addr.lower() not in have:
-            chosen.append({"addr": addr.lower(), "name": "elle eklendi", "av": 0, "month_roi": 0,
-                           "week_roi": 0, "month_pnl": 0, "alltime_pnl": 0, "consistency": 0.5,
-                           "win_days": 0, "days": 0, "max_dd": 0, "skill": 0.3})
-    # oy ağırlığı: istikrar + kâr faktörü → 0.4 (zayıf) - 1.6 (çok iyi)
+            chosen.append({"addr": addr.lower(), "name": "elle eklendi", "av": 0, "month_roi": 0, "week_roi": 0,
+                           "month_pnl": 0, "alltime_pnl": 0, "consistency": 0.5, "win_days": 0, "days": 0,
+                           "max_dd": 0, "skill": 0.3, "months": 0, "win_months": 0, "month_ratio": None,
+                           "age_days": 0, "dd_all": 0, "proven": False})
     for c in chosen:
-        w = 0.5 + max(0.0, min(1.0, c["consistency"]))
+        mr = c.get("month_ratio") if c.get("month_ratio") is not None else 0.5
+        w = 0.4 + 0.5 * max(0.0, min(1.0, c["consistency"])) + 0.5 * mr + (0.15 if c.get("proven") else 0)
         pf = c.get("pf")
         if pf is not None and c.get("closes", 0) >= C["MIN_CLOSES_FOR_PF"]:
-            w += max(-0.3, min(0.3, (pf - 1.3) * 0.3))
+            w += max(-0.3, min(0.2, (pf - 1.3) * 0.2))
         if c.get("hides_losses"):
-            w *= 0.6                                     # zararı kapatmayan balinaya daha az güven
+            w *= 0.6
         c["weight"] = round(max(0.4, min(1.6, w)), 2)
-    rejected = sum(1 for c in checked if c["bad"])
-    return chosen, len(cands), len(checked), rejected
+    rej = [c for c in checked if c["reject"]]
+    reasons = {}
+    for c in rej:
+        for r_ in c["reject"]:
+            key = r_.split(" (")[0].split(",")[0]
+            key = "bu ay çok yüksek, uzun geçmişi yok" if key.startswith("bu ay") else key
+            key = "ay içinde büyük düşüş" if key.startswith("ay içinde") else key
+            key = "robot hesap" if key.startswith("robot") else key
+            key = "zarar ettiriyor" if key.startswith("zarar") else key
+            reasons[key] = reasons.get(key, 0) + 1
+    return chosen, len(cands), len(checked), len(rej), reasons
 
 
 # ============================================================ işlemler → haber + para akışı
@@ -442,9 +499,9 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 3:
+            or st.get("sel_v") != 4:
         try:
-            whales, n, nchk, nbad = pick_whales(errors)
+            whales, n, nchk, nbad, why = pick_whales(errors)
             if whales:
                 old = {w["addr"] for w in st["whales"]}
                 for i, w in enumerate(whales, 1):
@@ -453,8 +510,8 @@ def run():
                                            "verb": f"Listeye yeni balina girdi (aylık %{w['month_roi']*100:+.0f}, "
                                                    f"istikrar %{w['consistency']*100:.0f})"})
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 3
-                st["candidates"], st["checked"], st["rejected"] = n, nchk, nbad
+                st["sel_v"] = 4
+                st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
     whales = st["whales"]
@@ -506,12 +563,15 @@ def run():
                         "liq": float(p["liquidationPx"]) if p.get("liquidationPx") else None})
         pos.sort(key=lambda x: -x["usd"])
         # ---- spot hedge: elinde spot coin varken aynı coinde short = sigorta, düşüş tahmini değil
-        spot = {}
+        spot, spot_usdc = {}, 0.0
         try:
             sd = post_info({"type": "spotClearinghouseState", "user": addr})
             for b in sd.get("balances", []):
                 nm, tot = b.get("coin", ""), float(b.get("total") or 0)
-                if tot <= 0 or nm == "USDC":
+                if nm in ("USDC", "USDT0", "USDH", "USDE") and tot > 0:
+                    spot_usdc += tot
+                    continue
+                if tot <= 0:
                     continue
                 for cand in (nm, nm[1:] if nm.startswith("U") and len(nm) > 2 else None):
                     if cand and cand in mids:
@@ -521,6 +581,7 @@ def run():
             errors.append(f"{addr[:8]} spot: {e}")
         for p in pos:
             p["spot_hedge"] = round(min(p["usd"], spot.get(p["coin"], 0))) if p["side"] == "SHORT" else 0
+        av = av + spot_usdc                                   # birleşik hesapta USDC spot tarafında durur
         L = sum(p["usd"] for p in pos if p["side"] == "LONG")
         S = sum(p["usd"] for p in pos if p["side"] == "SHORT")
         S_eff = sum(p["usd"] - p["spot_hedge"] for p in pos if p["side"] == "SHORT")
@@ -555,7 +616,9 @@ def run():
         wout.append({**{k: w.get(k, 0) for k in ("addr", "name", "month_roi", "week_roi", "month_pnl",
                                                   "alltime_pnl", "consistency", "win_days", "days",
                                                   "max_dd", "weight", "pf", "win_rate", "closes",
-                                                  "realized30", "open_loss", "hides_losses")},
+                                                  "realized30", "open_loss", "hides_losses", "months",
+                                                  "win_months", "month_ratio", "age_days", "dd_all", "proven",
+                                                  "perp_pnl_all")},
                      "spot_hedge": spot_h, "spot": {k: round(v) for k, v in spot.items() if v >= 50_000},
                      "rank": rank, "av": round(av or w["av"]), "pos": pos,
                      "long_usd": L, "short_usd": S, "hedge_ratio": round(hr_show, 3), "major": major,
@@ -729,7 +792,7 @@ def run():
                     "hedged_whales": sum(1 for w in wout if w["hedge_ratio"] >= 0.3),
                     "full_hedge_whales": sum(1 for w in wout if w["hedge_ratio"] >= 0.8),
                     "btc_chg24": mkt.get("BTC", {}).get("chg24"),
-                    "rejected": st.get("rejected"),
+                    "rejected": st.get("rejected"), "reject_why": st.get("reject_why"),
                     "flow24": sum(flow24.values())},
         "coins": coins, "whales": wout, "news": st["news"][:300],
         "signals": sorted(st["signals"], key=lambda s: -s["t"])[:150], "scorecard": summary,
@@ -746,7 +809,8 @@ def run():
         print("  uyarı:", e)
     # kısa özet (GitHub Actions kaydında görünür)
     for w in wout:
-        print(f"  balina #{w['rank']}: pf {w.get('pf')} kazanma {w.get('win_rate')} kapanış {w.get('closes')} spot-hedge {w.get('spot_hedge')} "
+        print(f"  balina #{w['rank']}: {'KANITLI ' if w.get('proven') else ''}yaş {w.get('age_days')}g ay {w.get('win_months')}/{w.get('months')} dd_tüm {w.get('dd_all')} "
+              f"pf {w.get('pf')} kazanma {w.get('win_rate')} kapanış {w.get('closes')} spot-hedge {w.get('spot_hedge')} "
               f"aylık %{w['month_roi']*100:.0f} istikrar {w.get('win_days')}/{w.get('days')} "
               f"ağırlık {w.get('weight')} düşüş {w.get('max_dd')} {w['hedge_type']} poz={len(w['pos'])}")
     for c in sorted(coins, key=lambda c: -c["score"])[:12]:
