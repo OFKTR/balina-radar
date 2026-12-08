@@ -33,7 +33,7 @@ header{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top) + 
 main{max-width:760px;margin:auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(9,13,21,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
 .tabbar div{display:flex;max-width:620px;margin:auto}
-.tabbar button{flex:1;background:none;border:0;color:var(--mut2);font:inherit;font-size:10.5px;font-weight:600;padding:5px 0 3px;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;transition:color .2s}
+.tabbar button{flex:1;background:none;border:0;color:var(--mut2);font:inherit;font-size:10px;font-weight:600;padding:5px 0 3px;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;transition:color .2s}
 .tabbar svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabbar button.on{color:var(--txt)}
 .tabbar button.on svg{stroke:var(--b)}
@@ -168,11 +168,12 @@ select.chip{appearance:none;-webkit-appearance:none;padding-right:13px}
 const IC={
  sig:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>',
  coin:'<svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>',
+ bot:'<svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="13.5" r="1.2"/><circle cx="15" cy="13.5" r="1.2"/></svg>',
  hedge:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
  news:'<svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 004 0"/></svg>',
  whale:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 4"/><path d="M12 17h.01"/></svg>'};
-const TABS=[["sig","Sinyaller"],["coin","Coinler"],["hedge","Hedge"],["news","Haberler"],["whale","Balinalar"]];
+const TABS=[["sig","Sinyaller"],["bot","Bot"],["coin","Coinler"],["hedge","Hedge"],["news","Haberler"],["whale","Balinalar"]];
 let tab=location.hash.slice(1)||"sig",D=null,sortBy="money",nf="all",nc="",open=new Set(),live={},first=true;
 
 const $=s=>document.querySelector(s);
@@ -200,6 +201,8 @@ function mchips(c){const o=[];
  if(c.oi_usd)o.push(`<span class="mc">Açık poz. <b>${usd(c.oi_usd)}</b>${c.oi_chg24!=null?` <b class="${c.oi_chg24>=0?"g":"r"}">${pct(c.oi_chg24,0)}</b>`:""}</span>`);
  if(c.flow24)o.push(`<span class="mc">24s balina akışı <b class="${c.flow24>=0?"g":"r"}">${c.flow24>=0?"+":"−"}${usd(c.flow24)}</b> ${c.flow24>=0?"long":"short"} yönlü</span>`);
  return o.length?`<div class="chips">${o.join("")}</div>`:""}
+function freshChip(c){const f=c.fresh;if(!f||!f.whales)return"";
+ return `<div class="hline" style="background:${f.trigger?"var(--gb)":"var(--card2)"};border-color:${f.trigger?"#2fd67b55":"var(--line)"}">🐳 <span>Son 2 saatte <b>${f.whales} balina</b> ${usd(f.usd)} <b class="${f.side=="LONG"?"g":"r"}">${f.side}</b> açtı${f.trigger?" · <b>TOPLU GİRİŞ</b>":""}${f.avg_px?` <span class="m">(ort. ${px(f.avg_px)})</span>`:""}</span></div>`}
 function liqWarn(c){return c.liq_near_n?`<div class="warn">⚠️ <span>${c.liq_near_n} balinanın ${c.liq_near_side} pozisyonunun (${usd(c.liq_near_usd)}) likidasyonu fiyata %${c.liq_near_min} uzakta. Fiyat oraya giderse sert hareket olabilir.</span></div>`:""}
 
 function tabs(){$("#tabs").innerHTML=TABS.map(([k,v])=>`<button class="${k==tab?"on":""}" onclick="go('${k}')">${IC[k]}${v}</button>`).join("")}
@@ -234,7 +237,7 @@ function sigCard(c){const p=live[c.coin]||c.price,L=c.sig_side=="LONG";
  return `<div class="card sig"><div class="h">${ring(c.score)}<div style="flex:1;min-width:0"><div class="nm" style="font-size:18px;font-weight:800">${esc(c.coin)} <span class="${L?"g":"r"}">${c.sig_side}</span></div>
  <div class="m" style="font-size:12.5px">${px(p)} · ${agree} balina ${L?"long":"short"} (${usd(su)}), ${against} ters</div></div><span class="pill ${ok?(L?"L":"S"):"N"}">${ok?"Güçlü sinyal":"İzle"}</span></div>
  <div class="parts">${PARTS.map(([k,n,mx])=>`<div class="part"><span>${n}</span><div class="tr"><i style="width:${(c.parts[k]||0)/mx*100}%"></i></div><b>${c.parts[k]||0}/${mx}</b></div>`).join("")}</div>
- ${c.notes.map(n=>`<div class="warn">⚠️ <span>${esc(n)}</span></div>`).join("")}${mchips(c)}
+ ${c.notes.map(n=>`<div class="warn">⚠️ <span>${esc(n)}</span></div>`).join("")}${freshChip(c)}${mchips(c)}
  <button class="more" onclick="jump('${c.coin}')">Coin detayına git →</button></div>`}
 function scoreBox(name,label,o){if(!o||!o.n)return `<div><div class="l">${label} sonra</div><div class="v m">–</div><div class="s">henüz yok</div></div>`;
  return `<div><div class="l">${label} sonra</div><div class="v ${o.win>=50?"g":"r"}">%${o.win}</div><div class="s">${o.n} sinyal · ort. <span class="${o.avg>=0?"g":"r"}">${pct(o.avg,2)}</span></div></div>`}
@@ -252,6 +255,39 @@ function rSig(){
   <b class="${r>=0?"g":"r"}">${pct(r,2)}</b><div class="rs"><span>${s.status=="aktif"?"🟢 aktif":"⚪ bitti"}</span>${["4s","24s","72s"].map(k=>s.res[k]!=null?`<span>${k}: <b class="${s.res[k]>=0?"g":"r"}">${pct(s.res[k],1)}</b></span>`:"").join("")}${s.best!=null?`<span>en iyi ${pct(s.best,1)}</span><span>en kötü ${pct(s.worst,1)}</span>`:""}</div></div>`}).join("")+`</div>`}
  return h}
 
+/* ---------------- BOT */
+let bookSel=null;
+function rBot(){
+ if(!BOT)return `<div class="empty">Bot verisi henüz yok. İlk tur birkaç dakika içinde gelir.</div>`;
+ const books=BOT.books||{},has=n=>books[n];
+ if(!bookSel)bookSel=has("gercek")?"gercek":"sanal";
+ const b=books[bookSel]||{},cfg=BOT.cfg||{};
+ const st={kapali:["N","Gerçek işlem kapalı"],aktif:["L","🔴 GERÇEK PARA – AKTİF"],anahtar_yok:["Y","Anahtar eklenmemiş"],hata:["S","Hata var"],hepsini_kapat:["S","ACİL KAPAT modu"]}[BOT.real_status]||["N",BOT.real_status];
+ let h=`<div class="card"><div style="display:flex;align-items:center;gap:10px"><div class="logo" style="width:40px;height:40px">🤖</div><div style="flex:1"><div class="nm" style="font-weight:800;font-size:17px">Balina Botu</div><div class="m" style="font-size:12px">Hyperliquid · ${ago(BOT.updated)}</div></div><span class="pill ${st[0]}">${st[1]}</span></div>
+ ${(BOT.errors||[]).map(e=>`<div class="warn">⚠️ <span>${esc(e)}</span></div>`).join("")}
+ <div class="tools" style="margin:12px 0 0">${["gercek","sanal"].filter(has).map(n=>`<button class="chip ${bookSel==n?"on":""}" onclick="bookSel='${n}';render()">${n=="gercek"?"💵 Gerçek hesap":"🧪 Sanal (karne)"}</button>`).join("")}</div>
+ <div class="kpis"><div class="kpi"><div class="l">Bakiye</div><div class="v num">$${(b.equity??0).toFixed(2)}</div></div><div class="kpi"><div class="l">Kâr / zarar</div><div class="v num ${b.pnl>=0?"g":"r"}">${b.pnl>=0?"+":"−"}$${Math.abs(b.pnl||0).toFixed(2)}</div></div><div class="kpi"><div class="l">Getiri</div><div class="v num ${b.pnl_pct>=0?"g":"r"}">${pct(b.pnl_pct,1)}</div></div></div>
+ <div class="kpis"><div class="kpi"><div class="l">İşlem</div><div class="v num">${b.trades||0}</div></div><div class="kpi"><div class="l">Kazanma</div><div class="v num">${b.win_rate!=null?"%"+b.win_rate:"–"}</div></div><div class="kpi"><div class="l">Ort. işlem</div><div class="v num ${(b.avg_pnl||0)>=0?"g":"r"}">${b.avg_pnl!=null?(b.avg_pnl>=0?"+":"−")+"$"+Math.abs(b.avg_pnl).toFixed(2):"–"}</div></div></div>
+ ${b.halted?`<div class="warn">⛔ <span>${esc(b.halt_reason)}. Bot durdu, bot_ayar.json'da bir şey değiştirince yeniden başlar.</span></div>`:""}${b.day_blocked?`<div class="warn">⏸ <span>Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.</span></div>`:""}
+ ${bookSel=="sanal"?`<div class="ent">Sanal defter gerçek botla aynı kararları gerçek fiyatlarla, sanal parayla uygular. Stratejinin karnesi budur.</div>`:""}</div>`;
+ const ps=b.positions||[];
+ h+=`<div class="sec"><h2>Açık işlemler</h2><span>${ps.length}/${cfg.max_pozisyon||4}</span></div>`;
+ h+=ps.length?ps.map(p=>{const L=p.side=="LONG",lv=(cfg.kar_al||[]).length;
+  return `<div class="card"><div class="h" style="display:flex;align-items:center;gap:10px">${av(p.coin)}<div style="flex:1"><div class="nm" style="font-weight:800">${esc(p.coin)} <span class="${L?"g":"r"}">${p.side}</span> <span class="m">${p.lev}x izole</span></div><div class="m" style="font-size:12px">${dayName(p.t)} ${clock(p.t)} · skor ${p.score}</div></div><div style="text-align:right"><div class="num ${p.upnl>=0?"g":"r"}" style="font-weight:800;font-size:17px">${p.upnl>=0?"+":"−"}$${Math.abs(p.upnl).toFixed(2)}</div><div class="m" style="font-size:12px">${p.R!=null?p.R+"R":""}</div></div></div>
+  <div class="chips"><span class="mc">Giriş <b>${px(p.entry)}</b></span><span class="mc">Şimdi <b>${px(p.px)}</b></span><span class="mc">Stop <b class="${(p.stop-p.entry)*(L?1:-1)>=0?"g":"r"}">${px(p.stop)}</b></span><span class="mc">Kalan <b>%${p.left_pct}</b> ($${p.usd.toFixed(0)})</span><span class="mc">Kâr kademesi <b>${p.tp_done}/${lv}</b></span>${p.cohort_ratio!=null?`<span class="mc">Balinalar <b class="${p.cohort_ratio>=.8?"g":"y"}">%${Math.round(p.cohort_ratio*100)}</b> içeride</span>`:""}${p.realized?`<span class="mc">Alınan kâr <b class="${p.realized>=0?"g":"r"}">${p.realized>=0?"+":"−"}$${Math.abs(p.realized).toFixed(2)}</b></span>`:""}</div>
+  ${p.trigger?`<div class="ent">Giriş sebebi: ${p.trigger.whales} balina ${usd(p.trigger.usd)} ${p.side} açtı (ort. ${px(p.trigger.avg_px)})</div>`:""}
+  ${(p.exits||[]).length?`<div class="ent">${p.exits.map(e=>`${clock(e.t)} ${esc(e.reason)}: <b class="${e.pnl>=0?"g":"r"}">${e.pnl>=0?"+":"−"}$${Math.abs(e.pnl).toFixed(2)}</b>`).join(" · ")}</div>`:""}</div>`}).join(""):`<div class="empty" style="padding:24px">Açık işlem yok. Bot balinaların toplu girişini bekliyor.</div>`;
+ const wt=(BOT.watch||[]).filter(w=>w.fresh).sort((a,b)=>(b.fresh.usd||0)-(a.fresh.usd||0));
+ if(wt.length)h+=`<div class="sec"><h2>Balina girişleri (son 2 saat)</h2><span>tetik: ${cfg.min_skor||60}+ skor</span></div><div class="card">${wt.map(w=>`<div class="row">${av(w.coin,1)}<span class="am">${esc(w.coin)} <span class="${w.fresh.side=="LONG"?"g":"r"}">${w.fresh.side}</span></span><span class="m" style="font-size:12px">${w.fresh.whales} balina · ${usd(w.fresh.usd)}</span><span class="pn">${w.fresh.trigger?'<span class="tag" style="background:var(--gb);color:var(--g)">TOPLU</span>':'<span class="m" style="font-size:11px">az</span>'}</span></div>`).join("")}</div>`;
+ const hs=b.history||[];
+ if(hs.length)h+=`<div class="sec"><h2>İşlem geçmişi</h2><span>${hs.length} işlem</span></div><div class="card">${hs.map(x=>`<div class="hist"><span>${av(x.coin,1).replace('class="av sm"','class="av sm" style="display:inline-grid;vertical-align:middle;margin-right:6px"')}<b>${esc(x.coin)}</b> <span class="${x.side=="LONG"?"g":"r"}">${x.side}</span> <span class="m">${x.lev}x · ${dayName(x.t_close)} ${clock(x.t_close)}</span></span><b class="${x.pnl>=0?"g":"r"}">${x.pnl>=0?"+":"−"}$${Math.abs(x.pnl).toFixed(2)}</b><div class="rs"><span>marjine göre ${pct(x.pct,0)}</span>${(x.exits||[]).map(e=>`<span>${esc(e.reason)}</span>`).join("")}</div></div>`).join("")}</div>`;
+ const ev=b.events||[];
+ if(ev.length)h+=`<div class="sec"><h2>Bot günlüğü</h2></div><div class="card">${ev.slice(0,25).map(e=>`<div class="row" style="font-size:12.5px"><span class="m" style="width:44px">${clock(e.t)}</span><span style="flex:1">${esc(e.text)}</span></div>`).join("")}</div>`;
+ h+=`<div class="sec"><h2>Ayarlar</h2><a class="m" style="font-size:12px;color:var(--b)" href="https://github.com/${OWNER}/${REPO}/edit/main/bot_ayar.json" target="_blank" rel="noopener">GitHub'da değiştir ↗</a></div>
+ <div class="card"><div class="chips" style="margin:0"><span class="mc">Mod <b>${esc(cfg.mod)}</b></span><span class="mc">Sermaye <b>$${cfg.sermaye}</b></span><span class="mc">İşlem başı marjin <b>%${cfg.marjin_yuzde}</b></span><span class="mc">Kaldıraç <b>${cfg.min_kaldirac}–${cfg.max_kaldirac}x izole</b></span><span class="mc">İşlem başı en fazla kayıp <b>%${cfg.islem_max_kayip_yuzde}</b></span><span class="mc">Aynı anda <b>${cfg.max_pozisyon}</b> işlem</span><span class="mc">Kâr al <b>${(cfg.kar_al||[]).map(x=>x[0]+"R→%"+x[1]).join(", ")}</b></span><span class="mc">Günlük kayıp sınırı <b>%${cfg.gunluk_max_kayip_yuzde}</b></span><span class="mc">Toplam düşüş sınırı <b>%${cfg.toplam_max_dusus_yuzde}</b></span></div>
+ <div class="ent">"mod" değerleri: <b>sanal</b> (sadece sanal), <b>gercek</b> (gerçek para), <b>hepsini_kapat</b> (acil: gerçek hesaptaki bütün işlemleri kapatır). Değişiklik 5 dakika içinde geçerli olur.</div></div>`;
+ return h}
+
 /* ---------------- COINLER */
 function coinCard(c){
  const p=live[c.coin]||c.price,s=sideOf(c);
@@ -259,7 +295,7 @@ function coinCard(c){
  if(s=="L"&&c.long_entry){const d=(p/c.long_entry-1)*100;ent=`Longların ort. girişi <b>${px(c.long_entry)}</b> · fiyat <b class="${d>=0?"g":"r"}">%${sg(d)}${Math.abs(d).toFixed(1)}</b> ${d>8?"<span class='y'>· geç kalınmış olabilir</span>":""}`}
  if(s=="S"&&c.short_entry){const d=(p/c.short_entry-1)*100;ent=`Shortların ort. girişi <b>${px(c.short_entry)}</b> · fiyat <b class="${d<=0?"g":"r"}">%${sg(d)}${Math.abs(d).toFixed(1)}</b> ${d<-8?"<span class='y'>· geç kalınmış olabilir</span>":""}`}
  const hl=c.hedge_usd>0&&c.dir_long_pct!=null?`<div class="hline">🛡️ <span>Hedge'ler çıkarılınca <b class="${c.dir_long_pct>=50?"g":"r"}">${c.dir_long_pct>=50?"LONG %"+c.dir_long_pct.toFixed(0):"SHORT %"+(100-c.dir_long_pct).toFixed(0)}</b> · <span class="m">${usd(c.hedge_usd)} hedge parası</span></span></div>`:"";
- const rows=c.who.map(w=>`<div class="row"><span class="rk">#${w.rank}</span><span class="sd ${w.side=="LONG"?"g":"r"}">${w.side}</span><span class="am">${usd(w.usd)}${w.is_hedge?'<span class="tag">hedge</span>':""}</span><span class="lv">${w.lev||"-"}x</span><span class="pn ${w.upnl>=0?"g":"r"}">${spnl(w.upnl)}</span></div>`).join("");
+ const rows=c.who.map(w=>`<div class="row"><span class="rk">#${w.rank}</span><span class="sd ${w.side=="LONG"?"g":"r"}">${w.side}</span><span class="am">${usd(w.usd)}${w.spot_hedge?'<span class="tag">spot hedge</span>':w.is_hedge?'<span class="tag">hedge</span>':""}</span><span class="lv">${w.lev||"-"}x</span><span class="pn ${w.upnl>=0?"g":"r"}">${spnl(w.upnl)}</span></div>`).join("");
  return `<div class="card coin ${open.has(c.coin)?"open":""}" id="c-${c.coin}">
  <div class="h">${av(c.coin)}<div><div class="nm">${esc(c.coin)}${c.score?`<span class="scbadge">skor ${c.score}</span>`:""}</div><div class="px num">${px(p)}</div></div>${pill(c.label)}</div>
  ${c.long_usd+c.short_usd?splitBar(c.long_pct):`<div class="empty" style="padding:16px">Şu an bu coinde balina yok</div>`}
@@ -267,7 +303,7 @@ function coinCard(c){
  <div class="two">
   <div><div class="k g">Long</div><div class="v num">${c.long_n} <span class="x">balina</span></div><div class="x num">${usd(c.long_usd)}${c.long_usd?` · <span class="${c.long_upnl>=0?"g":"r"}">${spnl(c.long_upnl)}</span>`:""}</div></div>
   <div><div class="k r">Short</div><div class="v num">${c.short_n} <span class="x">balina</span></div><div class="x num">${usd(c.short_usd)}${c.short_usd?` · <span class="${c.short_upnl>=0?"g":"r"}">${spnl(c.short_upnl)}</span>`:""}</div></div>
- </div>${hl}${mchips(c)}${liqWarn(c)}
+ </div>${hl}${freshChip(c)}${mchips(c)}${liqWarn(c)}
  <div class="meta">${chg(c.chg1h,"1 sa")}${chg(c.chg24h,"24 sa")}${spark(c.spark)}</div>
  ${ent?`<div class="ent">${ent}</div>`:""}
  ${c.who.length?`<button class="more" onclick="tog('${c.coin}')">${open.has(c.coin)?"Gizle ▲":"Hangi balinalar? ▼"}</button><div class="list">${rows}</div>`:""}
@@ -314,6 +350,7 @@ function rHedge(){
 function newsItem(n){
  let ic,cls,txt;
  if(n.type=="oran"){ic="📊";cls="O";txt=`<b>${esc(n.coin)}</b> ${esc(n.verb)}`}
+ else if(n.type=="toplu"){ic="🐳";cls=n.side=="LONG"?"L":"S";txt=`<b>${esc(n.coin)}</b> ${esc(n.verb)}`}
  else if(n.type=="sinyal"){ic="🎯";cls=n.side=="LONG"?"L":"S";txt=`<b>${esc(n.coin)}</b> ${esc(n.verb)}`}
  else if(n.type=="sistem"){ic="🐋";cls="O";txt=`Balina <b>#${n.rank}</b> <span class="m">${short(n.addr)}</span> · ${esc(n.verb)}`}
  else{ic=n.hedge?"🛡️":n.kind=="close"?"💰":n.side=="LONG"?"🟢":"🔴";cls=n.hedge?"H":n.side=="LONG"?"L":"S";
@@ -323,9 +360,9 @@ function newsItem(n){
  return `<div class="nw ${n.big?"big":""}"><div class="ic ${cls}">${ic}</div><div class="bd"><div class="t"><span>${n.big?(n.type=="oran"?"🚨 SERT DEĞİŞİM · ":"🚨 DEV İŞLEM · "):""}${clock(n.t)}</span><span>${ago(n.t)}</span></div><div>${txt}</div></div></div>`}
 function rNews(){
  const coins=[...new Set(D.news.map(n=>n.coin).filter(Boolean))].sort();
- let h=`<div class="tools">${[["all","Tümü"],["big","🚨 Dev"],["open","🟢 Açılan"],["close","💰 Kapanan"],["sinyal","🎯 Sinyal"],["hedge","🛡️ Hedge"],["oran","📊 Oran"]].map(([k,v])=>`<button class="chip ${nf==k?"on":""}" onclick="nf='${k}';render()">${v}</button>`).join("")}
+ let h=`<div class="tools">${[["all","Tümü"],["toplu","🐳 Toplu giriş"],["big","🚨 Dev"],["open","🟢 Açılan"],["close","💰 Kapanan"],["sinyal","🎯 Sinyal"],["hedge","🛡️ Hedge"],["oran","📊 Oran"]].map(([k,v])=>`<button class="chip ${nf==k?"on":""}" onclick="nf='${k}';render()">${v}</button>`).join("")}
  <select class="chip" onchange="nc=this.value;render()"><option value="">Tüm coinler</option>${coins.map(c=>`<option ${c==nc?"selected":""}>${esc(c)}</option>`).join("")}</select></div>`;
- const f={all:()=>1,big:n=>n.big,open:n=>n.kind=="open"||n.kind=="flip",close:n=>n.kind=="close",hedge:n=>n.hedge,oran:n=>n.type=="oran",sinyal:n=>n.type=="sinyal"}[nf];
+ const f={all:()=>1,big:n=>n.big,open:n=>n.kind=="open"||n.kind=="flip",close:n=>n.kind=="close",hedge:n=>n.hedge,oran:n=>n.type=="oran",sinyal:n=>n.type=="sinyal",toplu:n=>n.type=="toplu"}[nf];
  const ns=D.news.filter(n=>(!nc||n.coin==nc)&&f(n));
  if(!ns.length)return h+`<div class="empty">Bu filtrede haber yok.<br><small>Haberler ${usd(D.config?.MIN_NEWS_USD||25e4)} ve üstü işlemlerden oluşur.</small></div>`;
  let last="";for(const n of ns){const d=dayName(n.t);if(d!=last){h+=`<div class="day">${d}</div>`;last=d}h+=newsItem(n)}
@@ -337,6 +374,8 @@ function rWhales(){
   const t=(w.long_usd+w.short_usd)||1;
   return `<div class="card wh"><div class="h"><div class="rank">#${w.rank}</div><div style="flex:1;min-width:0"><div class="nm">${esc(w.name)||"İsimsiz balina"}</div><a href="https://hypurrscan.io/address/${w.addr}" target="_blank" rel="noopener">${short(w.addr)} ↗</a></div>${w.pos.length?`<span class="pill ${w.hedge_type=="Tam hedge"?"H":w.hedge_type=="Kısmi hedge"?"Y":w.major=="LONG"?"L":"S"}">${w.hedge_type=="Tek yönlü"?(w.major=="LONG"?"Long yönlü":"Short yönlü"):w.hedge_type}</span>`:""}</div>
   <div class="stats"><div>Hesap<b class="num">${usd(w.av)}</b></div><div>Aylık<b class="num ${w.month_roi>=0?"g":"r"}">%${sg(w.month_roi)}${Math.abs(w.month_roi*100).toFixed(1)}</b></div><div>Haftalık<b class="num ${w.week_roi>=0?"g":"r"}">%${sg(w.week_roi)}${Math.abs(w.week_roi*100).toFixed(1)}</b></div><div>Tüm zaman<b class="num">${usd(w.alltime_pnl)}</b></div><div>Pozisyon<b class="num">${usd(w.long_usd+w.short_usd)}</b></div><div>Kaldıraç<b class="num">${w.exposure}x</b></div></div>
+  ${w.closes?`<div class="ent" style="margin:2px 0 4px">🧾 Son 30 gün: <b>${w.closes}</b> kapanmış işlem · kazanma <b>%${Math.round((w.win_rate||0)*100)}</b> · kâr faktörü <b class="${(w.pf||0)>=1.3?"g":(w.pf||0)>=1?"y":"r"}">${w.pf>=9.99?"kayıpsız":(w.pf??"–")}</b>${w.realized30!=null?` · net <b class="${w.realized30>=0?"g":"r"}">${w.realized30>=0?"+":"−"}${usd(w.realized30)}</b>`:""}</div>`:""}
+  ${w.spot_hedge?`<div class="ent" style="margin:2px 0 4px">🛡️ Spot coinleriyle hedge'lenmiş short: <b>${usd(w.spot_hedge)}</b> (${Object.entries(w.spot||{}).map(([k,v])=>esc(k)+" "+usd(v)).join(", ")} spot tutuyor)</div>`:""}
   ${w.days?`<div class="ent" style="margin:2px 0 4px">📈 İstikrar: son 30 günün <b>${w.win_days}/${w.days}</b> günü kârlı (<b class="${w.consistency>=.55?"g":"y"}">%${Math.round(w.consistency*100)}</b>) · oy ağırlığı <b>${w.weight}x</b></div>`:""}
   ${w.pos.length?`<div class="thin"><i class="l" style="width:${w.long_usd/t*100}%"></i><i class="s" style="width:${w.short_usd/t*100}%"></i></div>`+w.pos.map(p=>`<div class="row">${av(p.coin,1)}<span class="am">${esc(p.coin)}${p.is_hedge?'<span class="tag">hedge</span>':""}</span><span class="sd ${p.side=="LONG"?"g":"r"}">${p.side}</span><span class="pn num" style="width:62px">${usd(p.usd)}</span><span class="lv">${p.lev||"-"}x</span><span class="pn num ${p.upnl>=0?"g":"r"}">${spnl(p.upnl)}</span></div>`).join(""):`<div class="m" style="font-size:13px">Şu an açık pozisyonu yok</div>`}</div>`}).join("")}
 
@@ -354,6 +393,7 @@ function rHelp(){return `<div class="card help">
 <h3>💸 Fonlama ve kalabalık</h3>Fonlama, long ve short taraflarının birbirine ödediği ücrettir. Yüksek pozitif fonlama = herkes long'a yığılmış. Hyperliquid'de normal seviye yıllık yaklaşık %11'dir. Araştırmalara göre bu tek başına güvenilir bir al-sat sinyali değil, ama bir işlemin ne kadar kalabalık olduğunu gösterir.
 <h3>📈 İstikrar</h3>Balinalar sadece toplam kâra göre değil, son 30 günün kaçında kâr ettiklerine göre de seçilir. Tek bir büyük vurgunla listeye giren şanslı hesaplar böylece elenir.
 <h3>⚠️ Likidasyon uyarısı</h3>Balinaların likidasyon fiyatları %5 yakındaysa uyarı çıkar. Fiyat oraya giderse zorunlu kapanışlar hareketi sertleştirebilir.
+<h3>🤖 Bot nasıl çalışır?</h3><b>Giriş:</b> son 2 saatte en az 3 balina aynı coine aynı yönde toplam 1,5M$ ve üstü sokarsa (toplu giriş), o coinin genel balina uzlaşısı da aynı yöndeyse, skor yeterliyse ve fiyat balinaların girişinden %3'ten fazla kaçmadıysa bot girer.<br><b>Kaldıraç:</b> skora göre 3x–5x, izole marjin. Bir işlem kötü giderse sadece o işlemin marjini risktedir.<br><b>Stop:</b> borsada duran bir stop emri var. Bir işlemde sermayenin en fazla %6'sı gider ve bot çalışmasa bile stop borsada durur.<br><b>Kâr alma (balinalar gibi azar azar):</b> bizi işleme sokan balinalar pozisyonlarını küçülttükçe bot da aynı oranda küçültür. Ayrıca stop mesafesinin 1 katı kârda %30, 2 katında %30 daha satar. İlk kârdan sonra stop girişe çekilir, işlem artık zarar edemez. Kalan kısım iz süren stop ile kâr arttıkça taşınır. Balinaların çoğu çıkarsa ya da uzlaşı tersine dönerse hepsi kapatılır.<br><b>Korumalar:</b> günde %15 kayıpta o gün yeni işlem açmaz. Zirveden %40 düşüşte her şeyi kapatıp durur. Zararla stop olunan coine 6 saat girmez.
 <h3>⚠️ Unutma</h3>Veri yaklaşık 10–20 dakikada bir yenilenir. Balinalar da yanılır ve başka borsalarda göremediğimiz pozisyonları olabilir. Araştırmalar, kârlı bir hesabı kopyalayanların çoğunun aynı kârı elde edemediğini gösteriyor, çünkü sen onların girişini geç ve daha kötü fiyattan yakalıyorsun. Bu site yatırım tavsiyesi değildir. Kaldıraçlı işlemde paranın tamamını kaybedebilirsin.</div>`}
 
 function render(anim){
@@ -365,13 +405,15 @@ function render(anim){
  if(D.updated&&age>40*60e3&&tab!="help")h+=`<div class="err">⏳ Veri ${ago(D.updated)} güncellendi. Normalde 5 dakikada bir yenilenir, birazdan gelmesi lazım.</div>`;
  if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
- else h+=({sig:rSig,coin:rCoins,hedge:rHedge,news:rNews,whale:rWhales,help:rHelp}[tab]||rSig)();
+ else h+=({sig:rSig,bot:rBot,coin:rCoins,hedge:rHedge,news:rNews,whale:rWhales,help:rHelp}[tab]||rSig)();
  const m=$("#main");m.innerHTML=h;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
 
 // Veri "veri" dalından okunur (5 dakikada bir güncellenir). Olmazsa sitedeki kopya denenir.
 const OWNER=location.hostname.split(".")[0],REPO=location.pathname.split("/").filter(Boolean)[0]||"balina-radar";
 const SRC=[`https://raw.githubusercontent.com/${OWNER}/${REPO}/veri/data.json`,"data.json"];
-async function load(){
+let BOT=null;
+async function loadBot(){for(const u of [SRC[0].replace("data.json","bot.json"),"bot.json"]){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;BOT=await r.json();if(tab=="bot")render();return}catch(e){}}}
+async function load(){loadBot();
  for(const u of SRC){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();
   if(!D||(j.updated||0)>=(D.updated||0))D=j;render();return}catch(e){}}
  if(!D)$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}

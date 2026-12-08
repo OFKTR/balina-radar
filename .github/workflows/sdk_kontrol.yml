@@ -1,0 +1,25 @@
+name: SDK kontrol (elle)
+on: workflow_dispatch
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q hyperliquid-python-sdk
+      - name: Kullanılan fonksiyonların imzaları
+        run: |
+          python - <<'PY'
+          import inspect
+          from hyperliquid.exchange import Exchange
+          from hyperliquid.info import Info
+          for c, names in ((Exchange, ["__init__","update_leverage","market_open","market_close","order","cancel"]),
+                           (Info, ["__init__","meta","user_state","frontend_open_orders"])):
+              for n in names:
+                  print(c.__name__, n, inspect.signature(getattr(c, n)))
+          from hyperliquid.info import Info
+          from hyperliquid.utils import constants
+          i = Info(constants.MAINNET_API_URL, skip_ws=True)
+          u = i.meta()["universe"]
+          print("ornek meta:", [x for x in u if x["name"] in ("BTC","SOL","kPEPE")])
+          PY

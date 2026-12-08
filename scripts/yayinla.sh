@@ -7,6 +7,8 @@ TMP="$(mktemp -d)"
 cp "$ROOT/site/data.json" "$TMP/data.json"
 [ -f "$ROOT/state/state.json" ] && cp "$ROOT/state/state.json" "$TMP/state.json"
 [ -f "$ROOT/state/son_data.json" ] && cp "$ROOT/state/son_data.json" "$TMP/son_data.json"
+[ -f "$ROOT/site/bot.json" ] && cp "$ROOT/site/bot.json" "$TMP/bot.json"
+[ -f "$ROOT/state/bot.json" ] && cp "$ROOT/state/bot.json" "$TMP/bot_state.json"
 cd "$TMP"
 git init -q -b veri
 git -c user.name="balina-radari" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \

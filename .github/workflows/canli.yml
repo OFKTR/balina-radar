@@ -44,17 +44,29 @@ jobs:
             git fetch -q --depth 1 origin veri
             git show origin/veri:state.json > state/state.json.yeni && mv state/state.json.yeni state/state.json || true
             git show origin/veri:son_data.json > state/son_data.json.yeni && mv state/son_data.json.yeni state/son_data.json || true
+            git show origin/veri:bot_state.json > state/bot.json.yeni && mv state/bot.json.yeni state/bot.json || true
           fi
 
-      - name: 5 dakikada bir tara ve yayınla (5,5 saat)
+      - name: Hyperliquid kütüphanesini kur (anahtar varsa)
+        env:
+          HL_AGENT_KEY: ${{ secrets.HL_AGENT_KEY }}
+        run: |
+          if [ -n "$HL_AGENT_KEY" ]; then pip install -q hyperliquid-python-sdk && echo "SDK kuruldu"; else echo "anahtar yok, sadece sanal mod"; fi
+
+      - name: 5 dakikada bir tara, işlem yap ve yayınla (5,5 saat)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          HL_ADDRESS: ${{ secrets.HL_ADDRESS }}
+          HL_AGENT_KEY: ${{ secrets.HL_AGENT_KEY }}
         run: |
           end=$(( $(date +%s) + 330 * 60 ))
           while [ "$(date +%s)" -lt "$end" ]; do
             start=$(date +%s)
+            # bot ayarlarını her turda yeniden oku (GitHub'da değiştirince 5 dk içinde geçerli olur)
+            git fetch -q --depth 1 origin main && git show origin/main:bot_ayar.json > bot_ayar.json 2>/dev/null || true
             python scripts/guncelle.py || echo "tarama hatası"
+            python scripts/bot.py || echo "bot hatası"
             bash scripts/yayinla.sh || echo "yayın hatası"
             took=$(( $(date +%s) - start ))
             wait=$(( 300 - took )); [ "$wait" -lt 30 ] && wait=30

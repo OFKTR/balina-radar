@@ -1,0 +1,621 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+BALİNA BOTU - Hyperliquid
+=========================
+Her 5 dakikada bir, guncelle.py'den hemen sonra çalışır.
+
+GİRİŞ:  Balinalar TOPLU girdiğinde (2 saatte en az 3 balina, toplam 1,5M$+ aynı yönde),
+        coinin genel balina uzlaşısı da aynı yöndeyse ve fiyat balinalardan çok kaçmadıysa girer.
+KALDIRAÇ: Skora göre 3x-5x, İZOLE marjin (her işlemin riski kendi marjiniyle sınırlı).
+STOP:   Borsada duran bir stop emri. Bir işlemde sermayenin en fazla %6'sı kaybedilir.
+        Bot çalışmasa bile stop borsada durur.
+ÇIKIŞ (balinalar gibi azar azar):
+        - Bizi işleme sokan balinalar pozisyonlarını küçülttükçe biz de aynı oranda küçültürüz
+        - Kâr kademeleri: stop mesafesinin 1 katı kârda %30, 2 katında %30 daha kapat
+        - İlk kâr alındıktan sonra stop giriş fiyatına çekilir (artık zarar edemez)
+        - Kalan kısım için iz süren stop
+        - Balinaların çoğu çıkarsa ya da uzlaşı tersine dönerse hepsini kapat
+
+İki defter tutar:
+  "sanal"  - her zaman çalışır, gerçek fiyatlarla sanal parayla (stratejinin karnesi)
+  "gercek" - sadece bot_ayar.json'da "mod": "gercek" ise ve anahtarlar tanımlıysa
+"""
+import json, os, time, math, hashlib, traceback, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import guncelle as G  # noqa: E402
+
+DATA_FILE = os.path.join(ROOT, "site", "data.json")
+BOT_PUBLIC = os.path.join(ROOT, "site", "bot.json")
+BOT_STATE = os.path.join(ROOT, "state", "bot.json")
+CFG_FILE = os.path.join(ROOT, "bot_ayar.json")
+
+DEFAULTS = {
+    "mod": "kapali",                 # kapali | sanal | gercek | hepsini_kapat   (sanal defter her zaman çalışır)
+    "sermaye": 100,                  # botun kullanacağı en fazla para ($)
+    "max_pozisyon": 4,               # aynı anda en fazla kaç işlem
+    "marjin_yuzde": 20,              # her işleme sermayenin yüzde kaçı marjin olarak konur
+    "min_kaldirac": 3,
+    "max_kaldirac": 5,
+    "islem_max_kayip_yuzde": 6,      # stop olursa sermayenin en fazla yüzde kaçı gider
+    "min_skor": 60,                  # coinin fırsat skoru en az bu olmalı
+    "gec_kalma_yuzde": 3,            # fiyat balinaların giriş fiyatından bu kadar kaçtıysa girme
+    "giris_gecerlilik_dk": 45,       # toplu giriş görüldükten sonra en geç kaç dakika içinde girilir
+    "kar_al": [[1.0, 30], [2.0, 30]],  # [stop mesafesinin kaç katı, pozisyonun yüzde kaçı]
+    "iz_stop_kat": 1.5,              # son kısım: zirveden stop mesafesinin 1,5 katı geri gelirse kapat
+    "balina_takip": True,            # balinalar azalttıkça aynı oranda azalt
+    "balina_cikis_orani": 0.25,      # balinaların pozisyonu zirvenin %25'ine düşerse hepsini kapat
+    "gunluk_max_kayip_yuzde": 15,    # gün içinde bu kadar kayıpta yeni işlem açma
+    "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
+    "stop_sonrasi_bekle_saat": 6,    # bir coinde stop olunca o coine bu kadar saat girme
+}
+FEE = 0.00045       # taker komisyonu
+SLIP = 0.0008       # sanal kayma
+MIN_NOTIONAL = 11   # Hyperliquid en küçük emir ~10$
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def sgn(side):
+    return 1 if side == "LONG" else -1
+
+
+# ============================================================ borsa bağlantıları
+class Paper:
+    """Sanal borsa: gerçek fiyatlar, sanal para."""
+    name = "sanal"
+
+    def __init__(self, book, mids):
+        self.book, self.mids = book, mids
+
+    def max_lev(self, coin, data_coin):
+        return float((data_coin or {}).get("max_lev") or 10)
+
+    def equity(self):
+        u = sum(p["sz"] * (self.mids.get(c, p["entry"]) - p["entry"]) * sgn(p["side"])
+                for c, p in self.book["positions"].items())
+        return self.book["cash"] + u
+
+    def open(self, coin, side, usd, lev, px):
+        fill = px * (1 + SLIP * sgn(side))
+        sz = usd / fill
+        fee = usd * FEE
+        self.book["cash"] -= fee
+        self.book["fees"] = self.book.get("fees", 0) + fee
+        return fill, sz
+
+    def reduce(self, coin, pos, sz, px, at_px=None):
+        fill = (at_px or px) * (1 - SLIP * sgn(pos["side"]))
+        pnl = sz * (fill - pos["entry"]) * sgn(pos["side"])
+        fee = sz * fill * FEE
+        self.book["cash"] += pnl - fee
+        self.book["fees"] = self.book.get("fees", 0) + fee
+        return fill, pnl - fee
+
+    def set_stop(self, coin, pos, stop_px):
+        return None
+
+    def exchange_size(self, coin):
+        p = self.book["positions"].get(coin)
+        return p["sz"] if p else 0.0
+
+    def stop_hit(self, coin, pos, px):
+        return (px <= pos["stop"]) if pos["side"] == "LONG" else (px >= pos["stop"])
+
+
+class Real:
+    """Hyperliquid gerçek hesap (API cüzdanı ile; para çekemez, sadece işlem yapar)."""
+    name = "gercek"
+
+    def __init__(self, book, mids):
+        from hyperliquid.info import Info
+        from hyperliquid.exchange import Exchange
+        from hyperliquid.utils import constants
+        import eth_account
+        self.book, self.mids = book, mids
+        self.addr = os.environ["HL_ADDRESS"].strip().lower()
+        wallet = eth_account.Account.from_key(os.environ["HL_AGENT_KEY"].strip())
+        self.info = Info(constants.MAINNET_API_URL, skip_ws=True)
+        self.ex = Exchange(wallet, constants.MAINNET_API_URL, account_address=self.addr)
+        meta = self.info.meta()
+        self.meta = {u["name"]: u for u in meta["universe"]}
+        self._state = None
+
+    # ---- yardımcılar
+    def _st(self, fresh=False):
+        if fresh or self._state is None:
+            self._state = self.info.user_state(self.addr)
+        return self._state
+
+    def szd(self, coin):
+        return int(self.meta[coin]["szDecimals"])
+
+    def rsz(self, coin, sz):
+        f = 10 ** self.szd(coin)
+        return math.floor(sz * f + 1e-9) / f
+
+    def rpx(self, coin, px):
+        return round(float(f"{px:.5g}"), max(0, 6 - self.szd(coin)))
+
+    @staticmethod
+    def _ok(r):
+        if not isinstance(r, dict) or r.get("status") != "ok":
+            raise RuntimeError(f"borsa reddetti: {r}")
+        sts = (r.get("response") or {}).get("data", {}).get("statuses", [])
+        for s in sts:
+            if isinstance(s, dict) and "error" in s:
+                raise RuntimeError(s["error"])
+        return sts
+
+    def max_lev(self, coin, data_coin):
+        m = self.meta.get(coin)
+        return float(m.get("maxLeverage", 0)) if m and not m.get("isDelisted") else 0
+
+    def equity(self):
+        v = float(self._st()["marginSummary"]["accountValue"])
+        return v
+
+    def exchange_size(self, coin):
+        for ap in self._st().get("assetPositions", []):
+            p = ap["position"]
+            if p["coin"] == coin:
+                return abs(float(p["szi"]))
+        return 0.0
+
+    def entry_of(self, coin):
+        for ap in self._st().get("assetPositions", []):
+            p = ap["position"]
+            if p["coin"] == coin:
+                return float(p.get("entryPx") or 0)
+        return None
+
+    def open(self, coin, side, usd, lev, px):
+        L = int(max(1, min(lev, self.max_lev(coin, None))))
+        self._ok(self.ex.update_leverage(L, coin, False))            # izole marjin
+        sz = self.rsz(coin, usd / px)
+        if sz <= 0:
+            raise RuntimeError("emir çok küçük")
+        sts = self._ok(self.ex.market_open(coin, side == "LONG", sz, None, 0.01))
+        fill = None
+        for s in sts:
+            if isinstance(s, dict) and "filled" in s:
+                fill = float(s["filled"]["avgPx"]); sz = float(s["filled"]["totalSz"])
+        if fill is None:
+            raise RuntimeError(f"emir dolmadı: {sts}")
+        self._state = None
+        return fill, sz
+
+    def reduce(self, coin, pos, sz, px, at_px=None):
+        sz = min(self.rsz(coin, sz), self.exchange_size(coin))
+        if sz <= 0:
+            return px, 0.0
+        sts = self._ok(self.ex.market_close(coin, sz, None, 0.01))
+        fill = px
+        for s in sts:
+            if isinstance(s, dict) and "filled" in s:
+                fill = float(s["filled"]["avgPx"]); sz = float(s["filled"]["totalSz"])
+        self._state = None
+        pnl = sz * (fill - pos["entry"]) * sgn(pos["side"]) - sz * fill * FEE
+        return fill, pnl
+
+    def cancel(self, coin, oid):
+        if oid:
+            try:
+                self.ex.cancel(coin, int(oid))
+            except Exception:
+                pass
+
+    def set_stop(self, coin, pos, stop_px):
+        """Borsada duran stop emri (bot kapansa bile çalışır)."""
+        self.cancel(coin, pos.get("sl_oid"))
+        sz = self.rsz(coin, self.exchange_size(coin))
+        if sz <= 0:
+            return None
+        is_buy = pos["side"] == "SHORT"                               # short'u kapatmak için al
+        trig = self.rpx(coin, stop_px)
+        lim = self.rpx(coin, stop_px * (1.08 if is_buy else 0.92))    # kayma payı
+        sts = self._ok(self.ex.order(coin, is_buy, sz, lim,
+                                     {"trigger": {"triggerPx": trig, "isMarket": True, "tpsl": "sl"}},
+                                     reduce_only=True))
+        for s in sts:
+            if isinstance(s, dict):
+                for v in s.values():
+                    if isinstance(v, dict) and "oid" in v:
+                        return v["oid"]
+        return None
+
+    def open_trigger_oids(self):
+        try:
+            return {o["oid"] for o in self.info.frontend_open_orders(self.addr)}
+        except Exception:
+            return None
+
+    def stop_hit(self, coin, pos, px):
+        return self.exchange_size(coin) <= 0                         # borsadaki stop çalışmış
+
+
+# ============================================================ defter işlemleri
+def new_book(cfg):
+    return {"cash": float(cfg["sermaye"]), "start": float(cfg["sermaye"]), "peak": float(cfg["sermaye"]),
+            "positions": {}, "history": [], "fees": 0.0, "halted": False, "halt_reason": "",
+            "day": {"date": "", "start": float(cfg["sermaye"])}, "events": []}
+
+
+def log(book, text):
+    book["events"].insert(0, {"t": now_ms(), "text": text})
+    del book["events"][200:]
+    print(f"  [{book.get('_name')}] {text}")
+
+
+def close_part(book, be, coin, frac_of_now, px, reason, at_px=None):
+    pos = book["positions"][coin]
+    sz = pos["sz"] * frac_of_now
+    full = frac_of_now >= 0.999 or (pos["sz"] - sz) * px < MIN_NOTIONAL
+    if full:
+        sz = pos["sz"]
+    elif sz * px < MIN_NOTIONAL:
+        return False
+    fill, pnl = be.reduce(coin, pos, sz, px, at_px)
+    pos["realized"] = pos.get("realized", 0) + pnl
+    pos["sz"] -= sz
+    pos["exits"].append({"t": now_ms(), "px": fill, "sz": sz, "pnl": round(pnl, 4), "reason": reason})
+    if full or pos["sz"] * px < 1:
+        if hasattr(be, "cancel"):
+            be.cancel(coin, pos.get("sl_oid"))
+        res = pos["realized"]
+        book["history"].insert(0, {"coin": coin, "side": pos["side"], "lev": pos["lev"], "entry": pos["entry"],
+                                   "t_open": pos["t"], "t_close": now_ms(), "exit_px": fill,
+                                   "pnl": round(res, 2), "margin": pos["margin"],
+                                   "pct": round(res / pos["margin"] * 100, 1) if pos["margin"] else 0,
+                                   "reason": reason, "score": pos.get("score"), "exits": pos["exits"]})
+        del book["history"][300:]
+        del book["positions"][coin]
+        log(book, f"{coin} {pos['side']} KAPANDI ({reason}) → {'+' if res >= 0 else ''}{res:.2f}$")
+    else:
+        log(book, f"{coin} %{frac_of_now*100:.0f} azaltıldı ({reason}) → {'+' if pnl >= 0 else ''}{pnl:.2f}$")
+    return True
+
+
+def cohort_usd(coin, side, addrs, whale_pos):
+    tot = 0.0
+    for a in addrs:
+        for p in whale_pos.get(a, []):
+            if p["coin"] == coin and p["side"] == side:
+                tot += p["usd"]
+    return tot
+
+
+def manage(book, be, coins, mids, whale_pos, cfg):
+    levels = cfg["kar_al"]
+    for coin in list(book["positions"]):
+        pos = book["positions"][coin]
+        px = mids.get(coin)
+        if not px:
+            continue
+        s = sgn(pos["side"])
+        # 1) stop çalıştı mı
+        if be.stop_hit(coin, pos, px):
+            if (pos["stop"] - pos["entry"]) * s < 0:                  # zararla kapanan stop → bekleme
+                book.setdefault("cooldown", {})[coin] = now_ms()
+            if be.name == "sanal":
+                close_part(book, be, coin, 1.0, px, "stop", at_px=pos["stop"])
+            else:
+                res = (pos["stop"] - pos["entry"]) * pos["sz"] * s
+                pos["exits"].append({"t": now_ms(), "px": pos["stop"], "sz": pos["sz"], "pnl": round(res, 4),
+                                     "reason": "borsadaki stop"})
+                pos["realized"] = pos.get("realized", 0) + res
+                pos["sz"] = 0
+                book["history"].insert(0, {"coin": coin, "side": pos["side"], "lev": pos["lev"],
+                                           "entry": pos["entry"], "t_open": pos["t"], "t_close": now_ms(),
+                                           "exit_px": pos["stop"], "pnl": round(pos["realized"], 2),
+                                           "margin": pos["margin"],
+                                           "pct": round(pos["realized"] / pos["margin"] * 100, 1),
+                                           "reason": "borsadaki stop", "score": pos.get("score"),
+                                           "exits": pos["exits"]})
+                del book["positions"][coin]
+                log(book, f"{coin} borsadaki stop ile kapandı (~{pos['realized']:+.2f}$)")
+            continue
+        pos["best"] = max(pos["best"], px) if s > 0 else min(pos["best"], px)
+        c = coins.get(coin)
+        # 2) uzlaşı bozuldu mu
+        if c and ((c.get("sig_side") and c["sig_side"] != pos["side"] and c.get("score", 0) >= 50)
+                  or c.get("score", 0) < 30):
+            close_part(book, be, coin, 1.0, px, "balina uzlaşısı bozuldu")
+            continue
+        # 3) bizi sokan balinalar ne yapıyor
+        if cfg["balina_takip"] and pos.get("cohort"):
+            cur = cohort_usd(coin, pos["side"], pos["cohort"], whale_pos)
+            pos["cohort_peak"] = max(pos.get("cohort_peak", 0), cur)
+            if pos["cohort_peak"] > 0:
+                ratio = cur / pos["cohort_peak"]
+                pos["cohort_ratio"] = round(ratio, 3)
+                frac_now = pos["sz"] / pos["sz0"]
+                if ratio <= cfg["balina_cikis_orani"]:
+                    close_part(book, be, coin, 1.0, px, "balinalar çıktı")
+                    continue
+                if ratio < frac_now - 0.15:
+                    if close_part(book, be, coin, 1 - ratio / frac_now, px,
+                                  f"balinalar %{(1-ratio)*100:.0f} azalttı"):
+                        if coin not in book["positions"]:
+                            continue
+        # 4) kâr kademeleri
+        R = (px - pos["entry"]) / pos["entry"] * s / pos["d"]
+        pos["R"] = round(R, 2)
+        while pos["tp_done"] < len(levels) and R >= levels[pos["tp_done"]][0]:
+            k, pct = levels[pos["tp_done"]]
+            pos["tp_done"] += 1
+            # kademe hedefi: o ana kadar toplam ne kadar satılmış olmalı. Balinalarla birlikte zaten
+            # o kadar satıldıysa ekstra satma.
+            keep = 1 - sum(x[1] for x in levels[:pos["tp_done"]]) / 100
+            frac_now = pos["sz"] / pos["sz0"]
+            if frac_now > keep + 0.02:
+                close_part(book, be, coin, 1 - keep / frac_now, px, f"kâr kademesi {pos['tp_done']} ({k:g}R)")
+            else:
+                log(book, f"{coin} kâr kademesi {pos['tp_done']} geçildi (balinalarla birlikte zaten satılmıştı)")
+            if coin not in book["positions"]:
+                break
+            if pos["tp_done"] == 1:                                   # stop'u girişe çek
+                pos["stop"] = pos["entry"] * (1 + 0.001 * s)
+                pos["sl_oid"] = be.set_stop(coin, pos, pos["stop"])
+                log(book, f"{coin} stop girişe çekildi, artık zarar edemez")
+        if coin not in book["positions"]:
+            continue
+        # 5) iz süren stop (son kısım)
+        if pos["tp_done"] >= len(levels):
+            trail = pos["best"] * (1 - cfg["iz_stop_kat"] * pos["d"] * s)
+            better = (trail > pos["stop"] * 1.002) if s > 0 else (trail < pos["stop"] * 0.998)
+            if better:
+                pos["stop"] = trail
+                pos["sl_oid"] = be.set_stop(coin, pos, trail)
+
+
+def find_entries(book, coins, mids, cfg, st, t0):
+    out = []
+    for coin, c in coins.items():
+        fr = c.get("fresh") or {}
+        if not fr.get("trigger"):
+            continue
+        key = coin + fr["side"]
+        first = st["seen"].setdefault(key, t0)
+        if t0 - first > cfg["giris_gecerlilik_dk"] * 60_000:
+            continue                                                  # geç kaldık
+        if book.setdefault("used", {}).get(key) == first:
+            continue                                                  # bu toplu girişi zaten kullandık
+        if t0 - book.setdefault("cooldown", {}).get(coin, 0) < cfg.get("stop_sonrasi_bekle_saat", 6) * 3600_000:
+            continue                                                  # bu coinde yakın zamanda stop olduk
+        if coin in book["positions"] or c.get("sig_side") != fr["side"] or c.get("score", 0) < cfg["min_skor"]:
+            continue
+        px = mids.get(coin) or c.get("price")
+        if not px or not fr.get("avg_px"):
+            continue
+        away = (px / fr["avg_px"] - 1) * 100 * sgn(fr["side"])
+        if away > cfg["gec_kalma_yuzde"]:
+            continue
+        out.append((c["score"], coin, c, fr, px))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
+    book["_name"] = name
+    eq = be.equity()
+    if name == "gercek":
+        base = min(eq, float(cfg["sermaye"]))
+    else:
+        base = eq
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    if book["day"]["date"] != today:
+        book["day"] = {"date": today, "start": eq}
+    book["peak"] = max(book.get("peak", eq), eq)
+
+    # acil kapatma
+    if name == "gercek" and cfg["mod"] == "hepsini_kapat":
+        for coin in list(book["positions"]):
+            close_part(book, be, coin, 1.0, mids.get(coin, book["positions"][coin]["entry"]), "ACİL KAPAT")
+        book["equity"] = be.equity() if name == "gercek" else eq
+        return
+
+    manage(book, be, coins, mids, whale_pos, cfg)
+
+    # toplam düşüş koruması
+    eq = be.equity()
+    if not book["halted"] and eq < book["peak"] * (1 - cfg["toplam_max_dusus_yuzde"] / 100):
+        for coin in list(book["positions"]):
+            close_part(book, be, coin, 1.0, mids.get(coin, book["positions"][coin]["entry"]), "zirveden düşüş koruması")
+        book["halted"], book["halt_reason"] = True, f"Bakiye zirveden %{cfg['toplam_max_dusus_yuzde']} düştü"
+        book["halt_cfg"] = st["cfg_hash"]
+        log(book, "!!! " + book["halt_reason"] + " → bot durdu. bot_ayar.json'ı değiştirince yeniden başlar.")
+    if book["halted"] and book.get("halt_cfg") != st["cfg_hash"]:
+        book["halted"], book["halt_reason"] = False, ""
+        book["peak"] = eq
+        log(book, "Ayarlar değişti, bot yeniden başladı")
+    day_loss = (book["day"]["start"] - eq) / book["day"]["start"] * 100 if book["day"]["start"] else 0
+    day_block = day_loss >= cfg["gunluk_max_kayip_yuzde"]
+
+    # stop emirleri borsada duruyor mu (gerçek hesap güvenlik kontrolü)
+    if name == "gercek" and book["positions"]:
+        oids = be.open_trigger_oids()
+        if oids is not None:
+            for coin, pos in book["positions"].items():
+                if pos.get("sl_oid") not in oids:
+                    try:
+                        pos["sl_oid"] = be.set_stop(coin, pos, pos["stop"])
+                        log(book, f"{coin} stop emri yeniden kondu")
+                    except Exception as e:
+                        log(book, f"{coin} stop emri konamadı: {e}")
+
+    # yeni işlemler
+    if not book["halted"] and not day_block:
+        for score, coin, c, fr, px in find_entries(book, coins, mids, cfg, st, t0):
+            if len(book["positions"]) >= cfg["max_pozisyon"]:
+                break
+            mx = be.max_lev(coin, c)
+            if mx <= 0:
+                continue
+            span = max(1, 90 - cfg["min_skor"])
+            lev = cfg["min_kaldirac"] + (cfg["max_kaldirac"] - cfg["min_kaldirac"]) * min(1, max(0, (score - cfg["min_skor"]) / span))
+            lev = int(max(1, min(round(lev), mx, cfg["max_kaldirac"])))
+            margin = base * cfg["marjin_yuzde"] / 100
+            usd = margin * lev
+            if usd < MIN_NOTIONAL:
+                log(book, f"{coin}: emir çok küçük ({usd:.1f}$), atlandı")
+                continue
+            d = (cfg["islem_max_kayip_yuzde"] / 100) * base / usd       # stop mesafesi (fiyat oranı)
+            d = max(0.012, min(d, 0.75 / lev))                          # likidasyondan önce dursun
+            try:
+                fill, sz = be.open(coin, fr["side"], usd, lev, px)
+            except Exception as e:
+                log(book, f"{coin} {fr['side']} açılamadı: {e}")
+                continue
+            if name == "gercek":
+                ent = be.entry_of(coin)
+                fill = ent or fill
+                sz = be.exchange_size(coin) or sz
+            s = sgn(fr["side"])
+            pos = {"coin": coin, "side": fr["side"], "entry": fill, "sz": sz, "sz0": sz, "lev": lev,
+                   "margin": round(sz * fill / lev, 2), "d": d, "stop": fill * (1 - d * s), "t": now_ms(),
+                   "best": fill, "tp_done": 0, "realized": 0.0, "exits": [], "score": score,
+                   "cohort": fr.get("addrs", []), "cohort_peak": 0.0, "trigger": {
+                       "whales": fr["whales"], "usd": fr["usd"], "avg_px": fr["avg_px"]}}
+            book["positions"][coin] = pos
+            book.setdefault("used", {})[coin + fr["side"]] = st["seen"].get(coin + fr["side"])
+            try:
+                pos["sl_oid"] = be.set_stop(coin, pos, pos["stop"])
+            except Exception as e:
+                log(book, f"!!! {coin} stop emri konamadı: {e} → güvenlik için kapatılıyor")
+                close_part(book, be, coin, 1.0, px, "stop konamadı")
+                continue
+            log(book, f"{coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
+                      f"stop {pos['stop']:.6g} (%{d*100:.1f}) · {fr['whales']} balina {fr['usd']/1e6:.1f}M$ · skor {score}")
+    book["equity"] = be.equity()
+    book["day_blocked"] = day_block
+
+
+def summarize(book, mids):
+    h = book["history"]
+    wins = [x for x in h if x["pnl"] > 0]
+    eq = book.get("equity", book["cash"])
+    pos = []
+    for c, p in book["positions"].items():
+        px = mids.get(c, p["entry"])
+        u = p["sz"] * (px - p["entry"]) * sgn(p["side"])
+        pos.append({**{k: p.get(k) for k in ("coin", "side", "entry", "lev", "margin", "stop", "t", "tp_done",
+                                             "score", "trigger", "cohort_ratio", "R", "realized", "exits")},
+                    "px": px, "usd": round(p["sz"] * px, 2), "upnl": round(u, 2), "left_pct": round(p["sz"] / p["sz0"] * 100),
+                    "cohort_n": len(p.get("cohort", []))})
+    return {"equity": round(eq, 2), "start": book["start"], "pnl": round(eq - book["start"], 2),
+            "pnl_pct": round((eq / book["start"] - 1) * 100, 2) if book["start"] else 0,
+            "peak": round(book.get("peak", eq), 2), "fees": round(book.get("fees", 0), 2),
+            "trades": len(h), "win_rate": round(len(wins) / len(h) * 100) if h else None,
+            "avg_pnl": round(sum(x["pnl"] for x in h) / len(h), 2) if h else None,
+            "best": max((x["pnl"] for x in h), default=None), "worst": min((x["pnl"] for x in h), default=None),
+            "halted": book["halted"], "halt_reason": book["halt_reason"], "day_blocked": book.get("day_blocked"),
+            "positions": pos, "history": h[:60], "events": book["events"][:60]}
+
+
+def main():
+    t0 = now_ms()
+    cfg = dict(DEFAULTS)
+    cfg.update(load_json(CFG_FILE, {}))
+    data = load_json(DATA_FILE, None)
+    st = load_json(BOT_STATE, {})
+    st.setdefault("books", {})
+    st.setdefault("seen", {})
+    st["seen"] = {k: v for k, v in st["seen"].items() if t0 - v < 24 * 3600_000}
+    st["cfg_hash"] = hashlib.md5(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:10]
+    errors = []
+    if not data or not data.get("coins"):
+        print("bot: veri yok, atlandı")
+        return
+    coins = {c["coin"]: c for c in data["coins"]}
+    for key in list(st["seen"]):
+        c = coins.get(key[:-4] if key.endswith("LONG") else key[:-5])
+        side = "LONG" if key.endswith("LONG") else "SHORT"
+        fr = (c or {}).get("fresh") or {}
+        if not (fr.get("trigger") and fr.get("side") == side):
+            del st["seen"][key]
+    try:
+        mids = {k: float(v) for k, v in G.post_info({"type": "allMids"}).items() if not k.startswith("@")}
+    except Exception as e:
+        print("bot: fiyatlar alınamadı", e)
+        return
+    whale_pos = {}
+    for w in data.get("whales", []):
+        whale_pos[w["addr"]] = [{"coin": p["coin"], "side": p["side"], "usd": p["usd"]} for p in w["pos"]]
+    # pozisyondaki ama listede olmayan balinaları da sor (sürü takibi kesilmesin)
+    need = set()
+    for b in st["books"].values():
+        for p in b.get("positions", {}).values():
+            need.update(a for a in p.get("cohort", []) if a not in whale_pos)
+    for a in list(need)[:15]:
+        try:
+            d = G.post_info({"type": "clearinghouseState", "user": a})
+            whale_pos[a] = [{"coin": x["position"]["coin"],
+                             "side": "LONG" if float(x["position"]["szi"]) > 0 else "SHORT",
+                             "usd": abs(float(x["position"]["szi"])) * mids.get(x["position"]["coin"], 0)}
+                            for x in d.get("assetPositions", []) if float(x["position"]["szi"] or 0)]
+        except Exception:
+            pass
+
+    # sanal defter (her zaman)
+    book = st["books"].setdefault("sanal", new_book(cfg))
+    try:
+        run_book("sanal", book, Paper(book, mids), coins, mids, whale_pos, cfg, st, t0)
+    except Exception as e:
+        traceback.print_exc(); errors.append(f"sanal: {e}")
+
+    # gerçek defter
+    real_status = "kapali"
+    if cfg["mod"] in ("gercek", "hepsini_kapat") or st["books"].get("gercek", {}).get("positions"):
+        if os.environ.get("HL_AGENT_KEY") and os.environ.get("HL_ADDRESS"):
+            rb = st["books"].setdefault("gercek", new_book(cfg))
+            try:
+                be = Real(rb, mids)
+                if rb.get("start_set") is None:
+                    rb["start"] = min(be.equity(), float(cfg["sermaye"])) or float(cfg["sermaye"])
+                    rb["peak"] = rb["start"]; rb["start_set"] = True
+                if cfg["mod"] in ("gercek", "hepsini_kapat"):
+                    run_book("gercek", rb, be, coins, mids, whale_pos, cfg, st, t0)
+                else:                                                    # mod kapalı ama açık pozisyon var: sadece yönet
+                    rb["_name"] = "gercek"
+                    manage(rb, be, coins, mids, whale_pos, cfg)
+                    rb["equity"] = be.equity()
+                real_status = "aktif" if cfg["mod"] == "gercek" else cfg["mod"]
+                if be.equity() < 1:
+                    errors.append("Hyperliquid Perps bakiyesi 0 görünüyor. USDC'yi Spot'tan Perps'e aktar.")
+            except Exception as e:
+                traceback.print_exc(); errors.append(f"gerçek hesap: {e}"); real_status = "hata"
+        else:
+            real_status = "anahtar_yok"
+            if cfg["mod"] == "gercek":
+                errors.append("Gerçek mod açık ama GitHub'a HL_ADDRESS / HL_AGENT_KEY eklenmemiş.")
+
+    os.makedirs(os.path.dirname(BOT_STATE), exist_ok=True)
+    with open(BOT_STATE, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False)
+    pub = {"updated": t0, "mod": cfg["mod"], "real_status": real_status, "errors": errors,
+           "cfg": {k: cfg[k] for k in DEFAULTS},
+           "books": {n: summarize(b, mids) for n, b in st["books"].items()},
+           "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"),
+                      "sig_side": c.get("sig_side")} for c in data["coins"] if c.get("fresh")]}
+    with open(BOT_PUBLIC, "w", encoding="utf-8") as f:
+        json.dump(pub, f, ensure_ascii=False, separators=(",", ":"))
+    sb = pub["books"].get("sanal", {})
+    print(f"bot: mod={cfg['mod']} gerçek={real_status} sanal bakiye {sb.get('equity')} "
+          f"açık {len(sb.get('positions', []))} işlem {sb.get('trades')} hata {errors}")
+
+
+if __name__ == "__main__":
+    main()

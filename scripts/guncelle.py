@@ -36,6 +36,13 @@ CONFIG = {
     "MIN_WEEK_ROI": -0.10,
     "MAX_VOLUME_RATIO": 150,
     "MIN_CONSISTENCY": 0.45,          # 30 günün en az %45'i kârlı kapanmış olsun
+    "FILL_CHECK_CANDIDATES": 30,      # işlem karnesi çıkarılacak aday sayısı
+    "MIN_PROFIT_FACTOR": 1.0,         # kâr faktörü bunun altındaysa (zarar ettiren balina) listeye alma
+    "MIN_CLOSES_FOR_PF": 10,          # karne için en az bu kadar kapanmış işlem olsun
+    "FRESH_HOURS": 2,                 # "toplu giriş" penceresi (saat)
+    "FRESH_MIN_WHALES": 3,            # en az bu kadar farklı balina aynı yöne girmiş olmalı
+    "FRESH_MIN_USD": 1_500_000,       # toplam en az bu kadar para
+    "FRESH_MIN_WHALE_USD": 100_000,   # bir balinanın sayılması için en az bu kadar girmesi gerekir
     "MANUAL_WHALES": [],
     "MIN_NEWS_USD": 250_000,
     "BIG_NEWS_USD": 5_000_000,
@@ -136,6 +143,24 @@ def consistency_from_portfolio(addr):
             "max_dd": round(min(dd, 5), 3)}
 
 
+def trade_record(addr):
+    """Son 30 günün kapanmış işlemleri: kazanma oranı, kâr faktörü, net kâr."""
+    fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": now_ms() - 30 * DAY,
+                       "aggregateByTime": True}, timeout=60)
+    wins = losses = 0
+    gw = gl = 0.0
+    for f in fills if isinstance(fills, list) else []:
+        pnl = float(f.get("closedPnl") or 0)
+        if pnl > 0:
+            wins += 1; gw += pnl
+        elif pnl < 0:
+            losses += 1; gl += -pnl
+    n = wins + losses
+    return {"closes": n, "win_rate": round(wins / n, 3) if n else None,
+            "pf": round(gw / gl, 2) if gl > 0 else (9.99 if gw > 0 else None),
+            "realized30": round(gw - gl), "fills_capped": isinstance(fills, list) and len(fills) >= 2000}
+
+
 def pick_whales(errors):
     data = get_json(LEADERBOARD_URL)
     rows = data.get("leaderboardRows", data if isinstance(data, list) else [])
@@ -175,11 +200,26 @@ def pick_whales(errors):
                            + min(c["alltime_pnl"] / max(c["av"], 1), 3) / 3 * 0.1
                            - min(q["max_dd"], 1) * 0.2, 4)
         checked.append(c)
-    good = [c for c in checked if c["consistency"] >= C["MIN_CONSISTENCY"] or c["days"] < 5]
+    # işlem karnesi: en iyi adayların kapanmış işlemlerine bak (zarar ettirenleri ele)
+    checked.sort(key=lambda x: -x["skill"])
+    for c in checked[:C["FILL_CHECK_CANDIDATES"]]:
+        try:
+            c.update(trade_record(c["addr"]))
+        except Exception as e:
+            errors.append(f"karne {c['addr'][:8]}: {e}")
+        sleep(4)                                         # API limiti: bu sorgu ağır
+    for c in checked:
+        c.setdefault("closes", 0); c.setdefault("pf", None); c.setdefault("win_rate", None)
+        c.setdefault("realized30", None)
+        pf = c["pf"]
+        c["bad"] = (c["closes"] >= C["MIN_CLOSES_FOR_PF"] and pf is not None and pf < C["MIN_PROFIT_FACTOR"])
+        if pf is not None and c["closes"] >= C["MIN_CLOSES_FOR_PF"]:
+            c["skill"] = round(c["skill"] + min(max(pf - 1, -1), 2) * 0.15, 4)
+    good = [c for c in checked if not c["bad"] and (c["consistency"] >= C["MIN_CONSISTENCY"] or c["days"] < 5)]
     good.sort(key=lambda x: -x["skill"])
     chosen = good[:C["WHALE_COUNT"]]
     if len(chosen) < C["WHALE_COUNT"]:                 # yeterli istikrarlı yoksa kalanlarla doldur
-        rest = [c for c in sorted(checked, key=lambda x: -x["skill"]) if c not in chosen]
+        rest = [c for c in sorted(checked, key=lambda x: -x["skill"]) if c not in chosen and not c["bad"]]
         chosen += rest[:C["WHALE_COUNT"] - len(chosen)]
     have = {c["addr"] for c in chosen}
     for addr in C["MANUAL_WHALES"]:
@@ -187,10 +227,15 @@ def pick_whales(errors):
             chosen.append({"addr": addr.lower(), "name": "elle eklendi", "av": 0, "month_roi": 0,
                            "week_roi": 0, "month_pnl": 0, "alltime_pnl": 0, "consistency": 0.5,
                            "win_days": 0, "days": 0, "max_dd": 0, "skill": 0.3})
-    # oy ağırlığı: 0.5 (zayıf) - 1.5 (çok istikrarlı)
+    # oy ağırlığı: istikrar + kâr faktörü → 0.4 (zayıf) - 1.6 (çok iyi)
     for c in chosen:
-        c["weight"] = round(0.5 + max(0.0, min(1.0, c["consistency"])), 2)
-    return chosen, len(cands), len(checked)
+        w = 0.5 + max(0.0, min(1.0, c["consistency"]))
+        pf = c.get("pf")
+        if pf is not None and c.get("closes", 0) >= C["MIN_CLOSES_FOR_PF"]:
+            w += max(-0.3, min(0.3, (pf - 1.3) * 0.3))
+        c["weight"] = round(max(0.4, min(1.6, w)), 2)
+    rejected = sum(1 for c in checked if c["bad"])
+    return chosen, len(cands), len(checked), rejected
 
 
 # ============================================================ işlemler → haber + para akışı
@@ -210,7 +255,7 @@ def process_fills(whale, rank, fills, major, flows):
         side, kind, flow_sign = DIR_TR[f["dir"]]
         sz = float(f["sz"]) * (1 if f["side"] == "B" else -1)
         px = float(f["px"])
-        flows.append([f["time"], f["coin"], round(flow_sign * abs(sz) * px), rank])
+        flows.append([f["time"], f["coin"], round(flow_sign * abs(sz) * px), rank, whale["addr"], px])
         key = (f["coin"], f["dir"])
         g = groups.setdefault(key, {"t": f["time"], "t_last": f["time"], "usd": 0.0, "sz": 0.0,
                                     "pnl": 0.0, "start": float(f.get("startPosition") or 0), "end": 0.0})
@@ -382,9 +427,9 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or "weight" not in (st["whales"][0] if st["whales"] else {}):
+            or "pf" not in (st["whales"][0] if st["whales"] else {}):
         try:
-            whales, n, nchk = pick_whales(errors)
+            whales, n, nchk, nbad = pick_whales(errors)
             if whales:
                 old = {w["addr"] for w in st["whales"]}
                 for i, w in enumerate(whales, 1):
@@ -393,7 +438,7 @@ def run():
                                            "verb": f"Listeye yeni balina girdi (aylık %{w['month_roi']*100:+.0f}, "
                                                    f"istikrar %{w['consistency']*100:.0f})"})
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["candidates"], st["checked"] = n, nchk
+                st["candidates"], st["checked"], st["rejected"] = n, nchk, nbad
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
     whales = st["whales"]
@@ -444,22 +489,42 @@ def run():
                         "lev": (p.get("leverage") or {}).get("value"),
                         "liq": float(p["liquidationPx"]) if p.get("liquidationPx") else None})
         pos.sort(key=lambda x: -x["usd"])
+        # ---- spot hedge: elinde spot coin varken aynı coinde short = sigorta, düşüş tahmini değil
+        spot = {}
+        try:
+            sd = post_info({"type": "spotClearinghouseState", "user": addr})
+            for b in sd.get("balances", []):
+                nm, tot = b.get("coin", ""), float(b.get("total") or 0)
+                if tot <= 0 or nm == "USDC":
+                    continue
+                for cand in (nm, nm[1:] if nm.startswith("U") and len(nm) > 2 else None):
+                    if cand and cand in mids:
+                        spot[cand] = spot.get(cand, 0) + tot * mids[cand]
+                        break
+        except Exception as e:
+            errors.append(f"{addr[:8]} spot: {e}")
+        for p in pos:
+            p["spot_hedge"] = round(min(p["usd"], spot.get(p["coin"], 0))) if p["side"] == "SHORT" else 0
         L = sum(p["usd"] for p in pos if p["side"] == "LONG")
         S = sum(p["usd"] for p in pos if p["side"] == "SHORT")
-        hr = min(L, S) / max(L, S) if max(L, S) else 0.0
-        major = "LONG" if L > S else "SHORT" if S > L else None
+        S_eff = sum(p["usd"] - p["spot_hedge"] for p in pos if p["side"] == "SHORT")
+        hr = min(L, S_eff) / max(L, S_eff) if max(L, S_eff) else 0.0
+        major = "LONG" if L > S_eff else "SHORT" if S_eff > L else None
         for p in pos:
+            eff = p["usd"] - p["spot_hedge"]
             if major is None:
                 p["hedge"], p["dir"] = p["usd"], 0
             elif p["side"] == major:
-                p["hedge"], p["dir"] = round(p["usd"] * hr), round(p["usd"] * (1 - hr))
+                p["hedge"], p["dir"] = round(p["spot_hedge"] + eff * hr), round(eff * (1 - hr))
             else:
                 p["hedge"], p["dir"] = p["usd"], 0
-            p["is_hedge"] = p["side"] != major
+            p["is_hedge"] = p["side"] != major or p["spot_hedge"] >= p["usd"] * 0.5
             px = mids.get(p["coin"])
             p["liq_dist"] = round(abs(p["liq"] / px - 1) * 100, 1) if p["liq"] and px else None
-        htype = ("Pozisyon yok" if not pos else "Tam hedge" if hr >= 0.8 else
-                 "Kısmi hedge" if hr >= 0.3 else "Tek yönlü")
+        spot_h = sum(p["spot_hedge"] for p in pos)
+        hr_show = max(hr, min(1.0, spot_h / max(S, 1)) if S else 0)
+        htype = ("Pozisyon yok" if not pos else "Tam hedge" if hr_show >= 0.8 else
+                 "Kısmi hedge" if hr_show >= 0.3 else "Tek yönlü")
         since = st["last_fill"].get(addr) or (t0 - DAY)
         try:
             fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": int(since) + 1,
@@ -473,9 +538,11 @@ def run():
             errors.append(f"{addr[:8]} işlemler: {e}")
         wout.append({**{k: w.get(k, 0) for k in ("addr", "name", "month_roi", "week_roi", "month_pnl",
                                                   "alltime_pnl", "consistency", "win_days", "days",
-                                                  "max_dd", "weight")},
+                                                  "max_dd", "weight", "pf", "win_rate", "closes",
+                                                  "realized30")},
+                     "spot_hedge": spot_h, "spot": {k: round(v) for k, v in spot.items() if v >= 50_000},
                      "rank": rank, "av": round(av or w["av"]), "pos": pos,
-                     "long_usd": L, "short_usd": S, "hedge_ratio": round(hr, 3), "major": major,
+                     "long_usd": L, "short_usd": S, "hedge_ratio": round(hr_show, 3), "major": major,
                      "hedge_type": htype, "net_pct": round((L - S) / (L + S) * 100, 1) if L + S else 0,
                      "exposure": round(sum(p["usd"] for p in pos) / av, 2) if av else 0})
         sleep(0.15)
@@ -502,11 +569,17 @@ def run():
                 a["liq"].append((p["side"], p["usd"], p["liq_dist"]))
             a["who"].append({"rank": w["rank"], "side": p["side"], "usd": p["usd"], "entry": p["entry"],
                              "lev": p["lev"], "upnl": p["upnl"], "is_hedge": p["is_hedge"],
+                             "spot_hedge": p["spot_hedge"], "addr": w["addr"],
                              "liq_dist": p["liq_dist"], "weight": wt})
     flow24 = {}
-    for t, coin, usd, _ in st["flows"]:
+    fresh_raw = {}
+    for f in st["flows"]:
+        t, coin, usd = f[0], f[1], f[2]
         if t >= t0 - DAY:
             flow24[coin] = flow24.get(coin, 0) + usd
+        if len(f) >= 6 and t >= t0 - C["FRESH_HOURS"] * H:
+            d = fresh_raw.setdefault(coin, {}).setdefault(f[4], [0.0, 0.0, 0.0])   # net$, |$|*px, |$|
+            d[0] += usd; d[1] += abs(usd) * f[5]; d[2] += abs(usd)
 
     order = sorted(agg, key=lambda c: -(agg[c]["long_usd"] + agg[c]["short_usd"]))
     chosen = list(C["ALWAYS_COINS"])
@@ -580,7 +653,7 @@ def run():
             "flow24": round(flow24.get(c, 0)),
             "chg24": m.get("chg24"), "funding_apr": apr, "funding_avg7": fund_avg, "crowd": crowd,
             "oi_usd": m.get("oi_usd"), "oi_chg24": round((m["oi_usd"] / oi24 - 1) * 100, 1) if m and oi24 else None,
-            "vol24": m.get("vol24"),
+            "vol24": m.get("vol24"), "max_lev": m.get("max_lev"),
             "liq_near_n": len(liq_main), "liq_near_usd": sum(x[1] for x in liq_main),
             "liq_near_side": liq_main[0][0] if liq_main else None,
             "liq_near_min": min((x[2] for x in liq_main), default=None),
@@ -589,8 +662,26 @@ def run():
             "spark": [p[1] for p in st["hist"].get(c, []) if p[0] >= t0 - DAY][-72:],
             "who": sorted(a["who"], key=lambda x: -x["usd"]),
         }
+        # ---- toplu giriş: son X saatte kaç farklı balina aynı yöne ne kadar para soktu
+        fr = fresh_raw.get(c, {})
+        best = None
+        for sgn_, side_ in ((1, "LONG"), (-1, "SHORT")):
+            ws = {a_: v for a_, v in fr.items() if v[0] * sgn_ >= C["FRESH_MIN_WHALE_USD"]}
+            usd_ = sum(v[0] * sgn_ for v in ws.values())
+            if ws and (best is None or usd_ > best["usd"]):
+                gross = sum(v[2] for v in ws.values())
+                best = {"side": side_, "whales": len(ws), "usd": round(usd_), "addrs": sorted(ws),
+                        "avg_px": (sum(v[1] for v in ws.values()) / gross) if gross else None}
+        if best:
+            best["trigger"] = best["whales"] >= C["FRESH_MIN_WHALES"] and best["usd"] >= C["FRESH_MIN_USD"]
+        row["fresh"] = best
         score, sside, parts, notes = opportunity(row)
         row.update({"score": score, "sig_side": sside, "parts": parts, "notes": notes})
+        if best and best["trigger"] and t0 - st.setdefault("last_fresh", {}).get(c + best["side"], 0) > 3 * H:
+            st["last_fresh"][c + best["side"]] = t0
+            st["news"].append({"t": t0, "type": "toplu", "coin": c, "side": best["side"],
+                               "verb": f"TOPLU GİRİŞ: {best['whales']} balina son {C['FRESH_HOURS']} saatte "
+                                       f"{best['usd']/1e6:.1f}M$ {best['side']} açtı", "big": True})
         coins.append(row)
 
     # 5) sinyal karnesi
@@ -622,6 +713,7 @@ def run():
                     "hedged_whales": sum(1 for w in wout if w["hedge_ratio"] >= 0.3),
                     "full_hedge_whales": sum(1 for w in wout if w["hedge_ratio"] >= 0.8),
                     "btc_chg24": mkt.get("BTC", {}).get("chg24"),
+                    "rejected": st.get("rejected"),
                     "flow24": sum(flow24.values())},
         "coins": coins, "whales": wout, "news": st["news"][:300],
         "signals": sorted(st["signals"], key=lambda s: -s["t"])[:150], "scorecard": summary,
@@ -638,11 +730,12 @@ def run():
         print("  uyarı:", e)
     # kısa özet (GitHub Actions kaydında görünür)
     for w in wout:
-        print(f"  balina #{w['rank']}: aylık %{w['month_roi']*100:.0f} istikrar {w.get('win_days')}/{w.get('days')} "
+        print(f"  balina #{w['rank']}: pf {w.get('pf')} kazanma {w.get('win_rate')} kapanış {w.get('closes')} spot-hedge {w.get('spot_hedge')} "
+              f"aylık %{w['month_roi']*100:.0f} istikrar {w.get('win_days')}/{w.get('days')} "
               f"ağırlık {w.get('weight')} düşüş {w.get('max_dd')} {w['hedge_type']} poz={len(w['pos'])}")
     for c in sorted(coins, key=lambda c: -c["score"])[:12]:
         print(f"  coin {c['coin']}: skor {c['score']} {c['sig_side']} L{c['long_n']}/S{c['short_n']} {c['parts']} "
-              f"fon %{c['funding_apr']} akış {c['flow24']} 24s %{c['chg24']} {c['notes']}")
+              f"fon %{c['funding_apr']} akış {c['flow24']} 24s %{c['chg24']} taze {c['fresh']} {c['notes']}")
 
 
 def main():

@@ -1,0 +1,19 @@
+{
+  "mod": "sanal",
+  "sermaye": 100,
+  "max_pozisyon": 4,
+  "marjin_yuzde": 20,
+  "min_kaldirac": 3,
+  "max_kaldirac": 5,
+  "islem_max_kayip_yuzde": 6,
+  "min_skor": 60,
+  "gec_kalma_yuzde": 3,
+  "giris_gecerlilik_dk": 45,
+  "kar_al": [[1.0, 30], [2.0, 30]],
+  "iz_stop_kat": 1.5,
+  "balina_takip": true,
+  "balina_cikis_orani": 0.25,
+  "gunluk_max_kayip_yuzde": 15,
+  "toplam_max_dusus_yuzde": 40,
+  "stop_sonrasi_bekle_saat": 6
+}
