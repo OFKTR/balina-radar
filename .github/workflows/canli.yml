@@ -1,6 +1,6 @@
 name: Balina canlı veri
 
-# 5 dakikada bir veri çeken kesintisiz döngü.
+# 1 dakikada bir veri çeken kesintisiz döngü.
 # GitHub bir işi en fazla 6 saat çalıştırır: döngü 5,5 saat sonra kendini yeniden başlatır.
 # Zamanlanmış iş sadece yedek: zincir bir şekilde koparsa 2 saatte bir yeniden başlatır.
 on:
@@ -53,7 +53,7 @@ jobs:
         run: |
           if [ -n "$HL_AGENT_KEY" ]; then pip install -q hyperliquid-python-sdk && echo "SDK kuruldu"; else echo "anahtar yok, sadece sanal mod"; fi
 
-      - name: 5 dakikada bir tara, işlem yap ve yayınla (5,5 saat)
+      - name: 1 dakikada bir tara, işlem yap ve yayınla (5,5 saat)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -69,7 +69,7 @@ jobs:
             python scripts/bot.py || echo "bot hatası"
             bash scripts/yayinla.sh || echo "yayın hatası"
             took=$(( $(date +%s) - start ))
-            wait=$(( 300 - took )); [ "$wait" -lt 30 ] && wait=30
+            wait=$(( 60 - took )); [ "$wait" -lt 5 ] && wait=5
             sleep "$wait"
           done
 

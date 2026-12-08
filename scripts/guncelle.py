@@ -30,8 +30,8 @@ CONFIG = {
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
     "CANDIDATES_TO_CHECK": 500,       # uzun dönem geçmişi incelenecek aday sayısı (hepsi)
-    "PER_RUN_HISTORY": 60,            # her turda en fazla bu kadar adayın geçmişi çekilir (hafıza 24 saat)
-    "PER_RUN_FILLS": 12,              # her turda en fazla bu kadar adayın işlem karnesi çekilir
+    "PER_RUN_HISTORY": 15,            # her turda en fazla bu kadar adayın geçmişi çekilir (hafıza 24 saat)
+    "PER_RUN_FILLS": 3,               # her turda en fazla bu kadar adayın işlem karnesi çekilir
     "CACHE_HOURS": 24,
     "MIN_ACTIVE_CLOSES": 3,           # son 30 günde en az bu kadar işlem kapatmış ya da şu an pozisyonu olmalı
     "HIGH_MONTH_ROI": 0.60,           # bu ay bundan fazla kazanan ancak "kanıtlanmış"sa kabul edilir
@@ -59,6 +59,8 @@ CONFIG = {
     "BIG_NEWS_USD": 5_000_000,
     "SHIFT_NEWS_POINTS": 15,
     "NEWS_KEEP_DAYS": 7,
+    "FILLS_EVERY_SEC": 240,           # işlem geçmişi (haberler) bu sıklıkla çekilir; pozisyonlar her turda
+    "SPOT_EVERY_SEC": 600,            # spot bakiyeler (hedge tespiti) bu sıklıkla
     "SIGNAL_MIN_SCORE": 70,           # karneye girecek sinyal eşiği
     "SIGNAL_END_SCORE": 45,           # sinyal bu skorun altına düşerse "bitti" sayılır
     "SIGNAL_KEEP_DAYS": 30,
@@ -430,7 +432,8 @@ def process_fills(whale, rank, fills, major, flows):
         side, kind, flow_sign = DIR_TR[f["dir"]]
         sz = float(f["sz"]) * (1 if f["side"] == "B" else -1)
         px = float(f["px"])
-        flows.append([f["time"], f["coin"], round(flow_sign * abs(sz) * px), rank, whale["addr"], px])
+        if flows is not None:
+            flows.append([f["time"], f["coin"], round(flow_sign * abs(sz) * px), rank, whale["addr"], px])
         key = (f["coin"], f["dir"])
         g = groups.setdefault(key, {"t": f["time"], "t_last": f["time"], "usd": 0.0, "sz": 0.0,
                                     "pnl": 0.0, "start": float(f.get("startPosition") or 0), "end": 0.0})
@@ -669,8 +672,13 @@ def run():
         pos.sort(key=lambda x: -x["usd"])
         # ---- spot hedge: elinde spot coin varken aynı coinde short = sigorta, düşüş tahmini değil
         spot, spot_usdc = {}, 0.0
+        sc = st.setdefault("spot_cache", {}).get(addr)
         try:
-            sd = post_info({"type": "spotClearinghouseState", "user": addr})
+            if sc and t0 - sc["t"] < C["SPOT_EVERY_SEC"] * 1000:
+                sd = sc["d"]
+            else:
+                sd = post_info({"type": "spotClearinghouseState", "user": addr})
+                st["spot_cache"][addr] = {"t": t0, "d": sd}
             for b in sd.get("balances", []):
                 nm, tot = b.get("coin", ""), float(b.get("total") or 0)
                 if nm in ("USDC", "USDT0", "USDH", "USDE") and tot > 0:
@@ -707,17 +715,35 @@ def run():
         hr_show = max(hr, min(1.0, spot_h / max(S, 1)) if S else 0)
         htype = ("Pozisyon yok" if not pos else "Tam hedge" if hr_show >= 0.8 else
                  "Kısmi hedge" if hr_show >= 0.3 else "Tek yönlü")
-        since = st["last_fill"].get(addr) or (t0 - DAY)
-        try:
-            fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": int(since) + 1,
-                               "aggregateByTime": True})
-            if isinstance(fills, list) and fills:
-                st["news"].extend(process_fills(w, rank, fills, major, st["flows"]))
-                st["last_fill"][addr] = max(f["time"] for f in fills)
-            elif not st["last_fill"].get(addr):
-                st["last_fill"][addr] = t0
-        except Exception as e:
-            errors.append(f"{addr[:8]} işlemler: {e}")
+        # ---- ANLIK AKIŞ: pozisyonlardaki değişim (her turda, ~1 dakika gecikme)
+        snap = st.setdefault("snap", {})
+        prev = snap.get(addr)
+        cur = {}
+        for ap in d.get("assetPositions", []):
+            pp_ = ap.get("position", {})
+            if float(pp_.get("szi") or 0):
+                cur[pp_["coin"]] = float(pp_["szi"])
+        if prev is not None:
+            for coin in set(prev) | set(cur):
+                dsz = cur.get(coin, 0.0) - prev.get(coin, 0.0)
+                mpx = mids.get(coin)
+                if dsz and mpx and abs(dsz) * mpx >= 1000:
+                    st["flows"].append([t0, coin, round(dsz * mpx), rank, addr, mpx])
+        snap[addr] = cur
+        # ---- işlem geçmişi: sadece haberler için, birkaç dakikada bir
+        if t0 - st.get("fills_run", {}).get(addr, 0) >= C["FILLS_EVERY_SEC"] * 1000:
+            st.setdefault("fills_run", {})[addr] = t0
+            since = st["last_fill"].get(addr) or (t0 - DAY)
+            try:
+                fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": int(since) + 1,
+                                   "aggregateByTime": True})
+                if isinstance(fills, list) and fills:
+                    st["news"].extend(process_fills(w, rank, fills, major, None))
+                    st["last_fill"][addr] = max(f["time"] for f in fills)
+                elif not st["last_fill"].get(addr):
+                    st["last_fill"][addr] = t0
+            except Exception as e:
+                errors.append(f"{addr[:8]} işlemler: {e}")
         wout.append({**{k: w.get(k, 0) for k in ("addr", "name", "month_roi", "week_roi", "month_pnl",
                                                   "alltime_pnl", "consistency", "win_days", "days",
                                                   "max_dd", "weight", "pf", "win_rate", "closes",
@@ -731,7 +757,7 @@ def run():
                      "long_usd": L, "short_usd": S, "hedge_ratio": round(hr_show, 3), "major": major,
                      "hedge_type": htype, "net_pct": round((L - S) / (L + S) * 100, 1) if L + S else 0,
                      "exposure": round(sum(p["usd"] for p in pos) / av, 2) if av else 0})
-        sleep(0.15)
+        sleep(0.03)
     st["flows"] = [f for f in st["flows"] if f[0] >= t0 - 2 * DAY]
 
     # 4) coin özeti
@@ -849,7 +875,7 @@ def run():
             "liq_near_min": min((x[2] for x in liq_main), default=None),
             "chg1h": round(pct - p1h, 1) if p1h is not None else None,
             "chg24h": round(pct - p24, 1) if p24 is not None else None,
-            "spark": [p[1] for p in st["hist"].get(c, []) if p[0] >= t0 - DAY][-72:],
+            "spark": (lambda h_: h_[::max(1, len(h_) // 72)][-72:])([p[1] for p in st["hist"].get(c, []) if p[0] >= t0 - DAY]),
             "who": sorted(a["who"], key=lambda x: -x["usd"]),
         }
         # ---- toplu giriş: son X saatte kaç farklı balina aynı yöne ne kadar para soktu

@@ -1,7 +1,7 @@
 # 🐋 Balina Radarı
 
 Hyperliquid'deki en istikrarlı 20 büyük hesabın ("balina") pozisyonlarını gösteren ücretsiz bir site.
-İşlem açmaz, sadece gösterir. GitHub her 5 dakikada bir veriyi kendisi günceller.
+İşlem açmaz, sadece gösterir. GitHub her dakika veriyi kendisi günceller.
 
 **Sekmeler**
 - **Coinler:** balinaların en çok para koyduğu 20 coin. Her coinde long/short yüzdesi, kaç balina hangi tarafta, ne kadar para, 1 ve 24 saatlik değişim
