@@ -617,6 +617,8 @@ def run():
                         st["news"].append({"t": t0, "type": "sistem", "rank": i, "addr": w["addr"],
                                            "verb": f"Listeye yeni balina girdi (aylık %{w['month_roi']*100:+.0f}, "
                                                    f"istikrar %{w['consistency']*100:.0f})"})
+                if {w["addr"] for w in whales} != old:
+                    st["set_changed_t"] = t0   # balina listesi değişti: eski geçmişle kıyas yapılmaz
                 st["whales"], st["whales_updated"] = whales, time.time()
                 st["sel_v"] = 6
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
@@ -900,8 +902,9 @@ def run():
             m_usd = sum(x["usd"] for x in mside) or 1
             fresh_usd = sum(x["usd"] for x in mside if x["since"] and t0 - x["since"] <= 48 * H)
             idx = 2 if M == "LONG" else 3
-            prev24 = val_at(st["hist"], c, t0 - DAY, idx=idx, max_gap=4 * H)
-            hist72 = [p_[idx] for p_ in st["hist"].get(c, []) if p_[0] >= t0 - 3 * DAY]
+            since_set = st.setdefault("set_changed_t", t0)
+            prev24 = val_at(st["hist"], c, t0 - DAY, idx=idx, max_gap=4 * H) if t0 - since_set >= DAY else None
+            hist72 = [p_[idx] for p_ in st["hist"].get(c, []) if p_[0] >= max(t0 - 3 * DAY, since_set)]
             cur_side = a["long_usd"] if M == "LONG" else a["short_usd"]
             peak72 = max(hist72 + [cur_side]) or 1
             growth24 = (cur_side / prev24 - 1) if prev24 else None
