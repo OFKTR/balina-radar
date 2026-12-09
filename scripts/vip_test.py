@@ -180,6 +180,26 @@ def run_portfolio(trades, start_eq=100.0, max_open=4, mfrac=0.14):
     return eq, mdd, taken
 
 
+def run_groups(trades, max_open, start_eq=100.0, mfrac=0.11):
+    """Aynı gruptaki ikinci bacak (onay eklemesi) yeni yer kaplamaz; grup açık değilse yer ister."""
+    evs = sorted(trades, key=lambda x: x["t_in"])
+    eq, peak, mdd, n = start_eq, start_eq, 0.0, 0
+    open_ = []          # [t_out, pnl, coin, grp]
+    for tr in evs:
+        for o in sorted([o for o in open_ if o[0] <= tr["t_in"]]):
+            eq += o[1]; open_.remove(o); peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
+        grp_open = any(o[3] == tr["grp"] for o in open_)
+        if not grp_open:
+            groups = {o[3] for o in open_}
+            if len(groups) >= max_open or any(o[2] == tr["coin"] for o in open_):
+                continue
+        pnl = eq * mfrac * tr["size"] * tr["ret"]
+        open_.append([tr["t_out"] or 10 ** 15, pnl, tr["coin"], tr["grp"]]); n += 1
+    for o in sorted(open_):
+        eq += o[1]; peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
+    return eq, mdd, n
+
+
 def main():
     data = json.load(open(sys.argv[1] if len(sys.argv) > 1 else "data.json"))
     ws = sorted(data["whales"], key=lambda w: -(w.get("puan") or 0))[:20]
@@ -250,6 +270,33 @@ def main():
     for a, v in sorted(karne.items(), key=lambda x: -x[1]["ret"]):
         print(f"  {a[:10]}  işlem {v['n']:3}  toplam marjin getirisi %{v['ret']*100:+7.1f}")
     json.dump(karne, open("vip_karne_baslangic.json", "w"), indent=1)
+
+    # ---- ONAY TESTİ: ikinci bir VIP balina aynı coine aynı yönde kısa sürede girerse
+    print("\n---- onay karşılaştırması (3x, işlem başı tam marjin %11) ----")
+    starts = sorted([e for e in all_eps if e["coin"] in mids], key=lambda e: e["pts"][0][0])
+    def leg(e, size, grp):
+        ret, t_out, why = sim_trade(e, 0, cache_c.get(e["coin"], []), 3, mids[e["coin"]], 0.11 * size)
+        return {"t_in": e["pts"][0][0], "t_out": t_out, "coin": e["coin"], "ret": ret, "size": size, "grp": grp}
+    for W in (2, 6, 12):
+        conf = {}                     # ilk dönemin id'si -> onaylayan dönem
+        for i, e in enumerate(starts):
+            t1 = e["pts"][0][0]
+            for e2 in starts[i + 1:]:
+                if e2["pts"][0][0] > t1 + W * H:
+                    break
+                if e2["coin"] == e["coin"] and e2["side"] == e["side"] and e2["addr"] != e["addr"]:
+                    conf[id(e)] = e2; break
+        for mo in (4, 6):
+            variants = {
+                "tek balina (şimdiki)": [leg(e, 1.0, id(e)) for e in starts],
+                "sadece onaylı": [leg(e2, 1.0, id(e)) for e in starts if (e2 := conf.get(id(e)))],
+                "önce yarım, onayda tam": [leg(e, 0.5, id(e)) for e in starts] +
+                                         [leg(e2, 0.5, id(e)) for e in starts if (e2 := conf.get(id(e)))],
+            }
+            for name, trs in variants.items():
+                eq, mdd, n = run_groups(trs, mo)
+                print(f"  pencere {W:2} saat, en fazla {mo} işlem | {name:24} | işlem {n:4}  son {eq:7.2f}$  en büyük düşüş %{mdd*100:.0f}")
+        print(f"  ({W} saatlik pencerede onaylanan ilk giriş: {len(conf)} / {len(starts)})")
 
     print("\n================ SONUÇLAR (100$ ile başlasaydık) ================")
     print("ciddiyet = balinanın pozisyonu hesabının en az yüzde kaçı olunca kopyalanır")
