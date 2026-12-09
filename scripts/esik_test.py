@@ -181,10 +181,12 @@ def main():
     if HISSE:
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
-        print("karne: 'yoksa da kopyala' (şu anki) / 'en az N kopya işlemi ve artıda olmalı'")
-        for km in (0, 1, 2, 3):
-            line(f"ŞU ANKİ AYARLAR, karne en az {km} işlem" + (" (şu anki)" if km == 0 else ""),
-                 build(1_000_000, None, 2, 100_000, 250_000, s_saat="haftasonu", kmin=km))
+        for win in (2, 3, 5, 8, 12):
+            line(f"ilk 20 coin: 2 balina, {win} saat içinde" + (" (şu anki)" if win == 2 else ""),
+                 build(1_000_000, None, win, 100_000, 250_000, s_saat="haftasonu"))
+        print("sadece ilk 20 coin kuralı:")
+        for win in (2, 5, 12):
+            line(f"  sadece ilk 20, {win} saat", build(1_000_000, None, win, None))
         return
         line("SADECE KRİPTO", build(1_000_000, None, 2, 100_000))
         line("kripto + hisse 250K (şu anki bot)", build(1_000_000, None, 2, 100_000, 250_000))
