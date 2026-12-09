@@ -1,0 +1,21 @@
+name: Borsa erişim testi (elle)
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Uç noktalar
+        run: |
+          t(){ code=$(curl -s -o /tmp/r -w "%{http_code}" -m 20 "$2"); echo "== $1: HTTP $code"; head -c 300 /tmp/r; echo; }
+          t "Binance top trader oranı" "https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=1h&limit=2"
+          t "Binance taker hacmi" "https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=2"
+          t "Binance arşiv (metrics)" "https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-12-01.zip"
+          t "Binance arşiv (kline)" "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/1h/BTCUSDT-1h-2026-12-01.zip"
+          t "OKX top trader" "https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio-contract-top-trader?instId=BTC-USDT-SWAP&period=1H&limit=2"
+          t "OKX taker hacmi" "https://www.okx.com/api/v5/rubik/stat/taker-volume-contract?instId=BTC-USDT-SWAP&period=1H&limit=2"
+          t "Bybit hesap oranı" "https://api.bybit.com/v5/market/account-ratio?category=linear&symbol=BTCUSDT&period=1h&limit=2"
+          t "Bitget" "https://api.bitget.com/api/v2/mix/market/account-long-short?symbol=BTCUSDT&productType=usdt-futures&period=1h"
+          t "Deribit" "https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=future"
+          t "Coinbase" "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+          t "Gate top trader" "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=BTC_USDT&interval=1h&limit=2"
+          t "CoinGlass (anahtarsız)" "https://open-api-v4.coinglass.com/api/futures/global-long-short-account-ratio/history?exchange=Binance&symbol=BTCUSDT&interval=1h"
