@@ -16,7 +16,7 @@ def main():
     rank = data.get("coin_rank") or {}
     if not rank:
         print("data.json'da coin sıralaması yok, karne yazılmadı"); sys.exit(1)
-    now = int(time.time() * 1000); start = now - 30 * V.DAY
+    now = int(time.time() * 1000); start = now - 60 * V.DAY; start30 = now - 30 * V.DAY
     mids = {k: float(v) for k, v in V.post({"type": "allMids"}).items() if not k.startswith("@")}
     srank = data.get("stock_rank") or {}
     if srank:
@@ -30,6 +30,7 @@ def main():
         except Exception as e:
             print("!", a[:8], e); continue
         res = {"kripto": [], "hisse": []}
+        per_coin = {}
         for e in V.episodes(f, start):
             c = e["coin"]
             r = rank.get(c)
@@ -46,9 +47,12 @@ def main():
             if c not in cache_c:
                 cache_c[c] = V.candles(c, start - V.DAY, now); time.sleep(0.3)
             ret, _, _ = V.sim_trade(e, k, cache_c[c], 5, mids[c], 0.15 * 0.73)
-            res["hisse" if sr else "kripto"].append(ret)
+            per_coin.setdefault(c, []).append(ret)                    # coin karnesi: 60 gün
+            if e["pts"][k][0] >= start30:
+                res["hisse" if sr else "kripto"].append(ret)         # sınıf karnesi: 30 gün
         per[a] = {cl: {"n": len(r), "ret": round(sum(r), 4),
                        "win": round(sum(1 for x in r if x > 0) / len(r), 2) if r else None} for cl, r in res.items()}
+        per[a]["coin"] = {c: {"n": len(r), "ret": round(sum(r), 4)} for c, r in per_coin.items()}
         print(f"{a[:10]} puan {w.get('puan')}: kripto {len(res['kripto']):3} işlem %{sum(res['kripto'])*100:+7.1f} | "
               f"hisse {len(res['hisse']):3} işlem %{sum(res['hisse'])*100:+7.1f}")
         time.sleep(0.8)

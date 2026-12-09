@@ -90,6 +90,8 @@ DEFAULTS = {
     "guven_min": 0,                  # güvenilirlik puanı bundan düşükse girme (0 = puan sadece bilgi; testte filtre işe yaramadı)
     "guven_boyut": False,            # True: puana göre işlem büyüklüğü %60-100 (testte kapalıydı)
     "vip_kaldirac": 3,
+    "inanc_boyut": True,             # balina hesabının <%5'i: 0.6x, %5-20: 1x, >%20: 1.4x (testte 261$ → 295$)
+    "coin_karnesi": True,            # balina bir coinde (60 gün, en az 2 kopya) zarar ettiriyorsa o coinde kopyalama
     "vip_boyut": 0.73,               # tam güvende normal marjinin bu kadarı (güvene göre %60'ına kadar küçülür)
     "vip_gec_kalma": 2,              # fiyat balinanın girişinden bu kadar (%) kaçtıysa girme
     "vip_gecerlilik_dk": 30,         # yeni pozisyon görüldükten sonra en geç kaç dakika içinde girilir
@@ -603,6 +605,10 @@ def market_checks(coin, side, px, score, cfg, st):
     return True
 
 
+def nm_(c):
+    return (c or "").split(":")[-1]
+
+
 def usd_s(x):
     return f"{x/1e6:.1f}M$" if x >= 1e6 else f"{x/1e3:.0f}K$"
 
@@ -773,6 +779,14 @@ def find_entries(book, coins, mids, cfg, st, t0):
                 continue
             if t0 - book.setdefault("cooldown", {}).get(coin, 0) < cfg.get("stop_sonrasi_bekle_saat", 6) * 3600_000:
                 continue
+            if cfg.get("coin_karnesi", True):
+                kotu = [e["addr"] for e in use
+                        if ((seed.get(e["addr"]) or {}).get("coin") or {}).get(coin, {}).get("n", 0) >= 2
+                        and seed[e["addr"]]["coin"][coin]["ret"] < 0]
+                if kotu:
+                    ck = seed[kotu[0]]["coin"][coin]
+                    skip(st, coin, f"balina {kotu[0][:8]} {nm_(coin)} coininde zarar ettiriyor ({ck['n']} kopya, %{ck['ret']*100:+.0f}), kopyalanmadı")
+                    continue
             px = mids.get(coin)
             if not px:
                 continue
@@ -787,6 +801,13 @@ def find_entries(book, coins, mids, cfg, st, t0):
                 skip(st, coin, f"güvenilirlik düşük ({score}/100)")
                 continue
             boy = cfg["vip_boyut"] * ((0.6 + 0.4 * min(1, max(0, (score - 45) / 45))) if cfg.get("guven_boyut") else 1.0)
+            inanc, oran = 1.0, None
+            if cfg.get("inanc_boyut", True):
+                oranlar = [e["usd"] / wmap[e["addr"]]["av"] for e in use if (wmap.get(e["addr"]) or {}).get("av")]
+                if oranlar:
+                    oran = max(oranlar)
+                    inanc = 0.6 if oran < 0.05 else 1.0 if oran < 0.2 else 1.4
+            boy *= inanc
             if any(x[1] == coin for x in out):
                 out = [x for x in out if x[1] != coin]
             c = coins.get(coin) or {"coin": coin}
@@ -795,6 +816,7 @@ def find_entries(book, coins, mids, cfg, st, t0):
                     "usd": sum(e["usd"] for e in use), "avg_px": (sum(ent) / len(ent)) if ent else None,
                     "mode": mode, "boyut": round(boy, 3), "key": key, "first": es[0]["t"], "last_t": last["t"],
                     "follow_only": True, "guven": score, "guven_parts": parts, "crank": last.get("crank"),
+                    "inanc": inanc, "inanc_oran": round(oran, 3) if oran is not None else None,
                     "srank": last.get("srank")}
             if last.get("srank"):
                 cand["mode"] = "hisse"
@@ -900,7 +922,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             if usd < MIN_NOTIONAL:
                 log(book, f"{coin}: emir çok küçük ({usd:.1f}$), atlandı")
                 continue
-            d = (cfg["islem_max_kayip_yuzde"] / 100) * base / usd       # stop mesafesi (fiyat oranı)
+            d = (cfg["islem_max_kayip_yuzde"] / 100) * fr.get("inanc", 1.0) * base / usd   # stop mesafesi (fiyat oranı)
             d = max(0.012, min(d, 0.75 / lev))                          # likidasyondan önce dursun
             try:
                 fill, sz = be.open(coin, fr["side"], usd, lev, px)
@@ -925,7 +947,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                        "ilk_balina_dk": round((now_ms() - fr["first_t"]) / 60_000, 1) if fr.get("first_t") else None,
                        "sapma_yuzde": round((fill / fr["avg_px"] - 1) * 100 * s, 2) if fr.get("avg_px") else None,
                        "evre": (c.get("evre") or {}).get("phase"), "guven": fr.get("guven"),
-                       "guven_parts": fr.get("guven_parts"), "coin_sira": fr.get("crank"), "addrs": fr.get("addrs"),
+                       "guven_parts": fr.get("guven_parts"), "coin_sira": fr.get("crank"),
+                       "inanc": fr.get("inanc"), "inanc_oran": fr.get("inanc_oran"), "addrs": fr.get("addrs"),
                        "defter": st.get("book_imb", {}).get(coin)}}
             book["positions"][coin] = pos
             book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", st["seen"].get(coin + fr["side"]))

@@ -59,5 +59,7 @@
   "hisse_modu": true,
   "hisse_siniri": 50,
   "hisse_min_usd": 250000,
-  "hisse_haftasonu": true
+  "hisse_haftasonu": true,
+  "inanc_boyut": true,
+  "coin_karnesi": true
 }
