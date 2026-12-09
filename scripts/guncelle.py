@@ -901,14 +901,25 @@ def run():
             oside = [x for x in real if x["side"] != M]
             m_usd = sum(x["usd"] for x in mside) or 1
             fresh_usd = sum(x["usd"] for x in mside if x["since"] and t0 - x["since"] <= 48 * H)
-            idx = 2 if M == "LONG" else 3
-            since_set = st.setdefault("set_changed_t", t0)
-            prev24 = val_at(st["hist"], c, t0 - DAY, idx=idx, max_gap=4 * H) if t0 - since_set >= DAY else None
-            hist72 = [p_[idx] for p_ in st["hist"].get(c, []) if p_[0] >= max(t0 - 3 * DAY, since_set)]
-            cur_side = a["long_usd"] if M == "LONG" else a["short_usd"]
-            peak72 = max(hist72 + [cur_side]) or 1
-            growth24 = (cur_side / prev24 - 1) if prev24 else None
+            # büyüme ve zirveden düşüş: SADECE şu an çoğunlukta olan balinaların kendi işlem akışından
+            # (balina listesi değişse de bozulmaz)
+            sg_ = 1 if M == "LONG" else -1
+            maddrs = {x["addr"] for x in mside}
+            cur_side = sum(x["usd"] for x in mside)
+            fl_ = sorted((f for f in st["flows"] if len(f) >= 6 and f[1] == c and f[4] in maddrs
+                          and f[0] >= t0 - 2 * DAY), key=lambda f: -f[0])
+            v_, vals_, val24 = cur_side, [cur_side], None
+            for f in fl_:
+                if val24 is None and f[0] < t0 - DAY:
+                    val24 = v_
+                v_ -= sg_ * f[2]
+                vals_.append(max(v_, 0))
+            if val24 is None:
+                val24 = v_
+            growth24 = min(cur_side / val24 - 1, 5.0) if val24 > cur_side * 0.05 else (5.0 if cur_side > 0 else None)
+            peak72 = max(vals_) or 1
             dd72 = cur_side / peak72 - 1
+            fresh_usd = max(fresh_usd, cur_side - max(v_, 0))      # son 48 saatte net giren para
             new_min = [x for x in oside if x["since"] and t0 - x["since"] <= DAY and x["usd"] >= 100_000]
             new_min_usd = sum(x["usd"] for x in new_min)
             fresh_share = fresh_usd / m_usd
