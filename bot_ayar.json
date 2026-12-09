@@ -39,5 +39,13 @@
   "cogunluk_gec_kalma": 4,
   "donus_modu": false,
   "donus_boyut": 0.5,
-  "yorgunlukta_azalt": true
+  "yorgunlukta_azalt": true,
+  "vip_modu": true,
+  "vip_balina_sayisi": 20,
+  "vip_kaldirac": 3,
+  "vip_boyut": 0.7,
+  "vip_gec_kalma": 2,
+  "vip_min_usd": 20000,
+  "vip_gecerlilik_dk": 30,
+  "vip_karne_min_islem": 5
 }
