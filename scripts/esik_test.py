@@ -22,22 +22,26 @@ def size_at(e, t):
     return v
 
 
-def sim(e, k, cs, ct, last_px):
+def sim(e, k, cs, ct, last_px, tp=None):
     s = e["side"]
     t0, sz0, px0 = e["pts"][k]
     entry = px0 * (1 + SLIP * s)
     d = min(0.06 / (MF * LEV), 0.75 / LEV)
     stop = entry * (1 - d * s)
     rem, real, peak = 1.0, 0.0, abs(sz0)
-    tp = t0
+    cap, tpx = 1.0, (entry * (1 + tp * s) if tp else None)
+    tp_t = t0
     for t, sz, px in e["pts"][k + 1:] + ([] if e.get("closed") else [(None, None, last_px)]):
-        i = bisect.bisect_right(ct, tp)
+        i = bisect.bisect_right(ct, tp_t)
         j = bisect.bisect_left(ct, t) if t is not None else len(ct)
         for q in range(i, j):
             _, hi, lo, _c = cs[q]
             if (s > 0 and lo <= stop) or (s < 0 and hi >= stop):
                 real += rem * ((stop * (1 - 0.003 * s) / entry - 1) * s)
                 return real * LEV - 2 * FEE * LEV, cs[q][0], "stop"
+            if tpx and cap == 1.0 and ((s > 0 and hi >= tpx) or (s < 0 and lo <= tpx)):
+                real += rem * 0.5 * ((tpx / entry - 1) * s)          # yarısını kâr al
+                rem *= 0.5; cap = 0.5
         if t is None:
             real += rem * ((px / entry - 1) * s)
             return real * LEV - 2 * FEE * LEV, None, "açık"
@@ -45,11 +49,11 @@ def sim(e, k, cs, ct, last_px):
         if a <= 0.25 * peak:
             real += rem * ((px * (1 - SLIP * s) / entry - 1) * s)
             return real * LEV - 2 * FEE * LEV, t, "kapattı"
-        tg = min(1.0, a / peak)
+        tg = min(1.0, a / peak) * cap
         if tg < rem - 1e-9:
             real += (rem - tg) * ((px * (1 - SLIP * s) / entry - 1) * s); rem = tg
-        tp = t
-    return real * LEV - 2 * FEE * LEV, tp, "?"
+        tp_t = t
+    return real * LEV - 2 * FEE * LEV, tp_t, "?"
 
 
 def main():
@@ -86,16 +90,17 @@ def main():
     print(f"{len(data['whales'])} balina, ilk 100 coinde {len(eps)} pozisyon dönemi")
     cache = {}
 
-    def event(e, thr):
+    def event(e, thr, tp=None):
         """Pozisyon thr'yi geçtiği an (bot ancak o an görür); 2 dk'dan kısa kalanlar görülmez."""
-        key = (id(e), thr)
+        key = (id(e), thr, tp)
         if key not in cache:
             k = next((j for j, (t, sz, px) in enumerate(e["pts"]) if abs(sz) * px >= thr), None)
             if k is None or e["tend"] - e["pts"][k][0] < 2 * 60_000:
                 cache[key] = None
             else:
-                ret, to, why = sim(e, k, cs[e["coin"]], ct[e["coin"]], mids[e["coin"]])
-                cache[key] = {"e": e, "k": k, "t": e["pts"][k][0], "ret": ret, "out": to or now, "why": why}
+                ret, to, why = sim(e, k, cs[e["coin"]], ct[e["coin"]], mids[e["coin"]], tp)
+                cache[key] = {"e": e, "k": k, "t": e["pts"][k][0], "ret": ret, "out": to or now, "why": why,
+                              "usd": abs(e["pts"][k][1]) * e["pts"][k][2]}
         return cache[key]
 
     def us_closed(t, mode):
@@ -107,7 +112,10 @@ def main():
             return wd in (5, 6) or hm < 14.5 or hm >= 21
         return False
 
-    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None, kmin=0):
+    AV = {w["addr"]: (w.get("av") or 0) for w in data["whales"]}
+
+    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None, kmin=0,
+              tp=None, coin_k=None, conv=False):
         out, solo = [], collections.defaultdict(list)
         evs = []
         for e in eps:
@@ -119,7 +127,7 @@ def main():
                 thr = (t1_each if e["crank"] <= 20 else t2_thr)
             if thr is None:
                 continue
-            ev = event(e, thr)
+            ev = event(e, thr, tp)
             if ev:
                 evs.append(ev)
                 solo[e["addr"]].append(ev)
@@ -146,8 +154,19 @@ def main():
                 continue
             if s_saat and e["crank"] > 1000 and us_closed(ev["t"], s_saat):
                 continue
+            size = 1.0
+            if coin_k:                                # balina × coin karnesi (son 60 gün, ileriye bakmadan)
+                cr = [x["ret"] for x in solo[e["addr"]] if x["e"]["coin"] == e["coin"] and ev["t"] - 60 * DAY <= x["out"] < ev["t"]]
+                if len(cr) >= 2 and sum(cr) < 0:
+                    continue
+                if coin_k == "buyut" and len(cr) >= 2 and sum(cr) > 0:
+                    size *= 1.5
+            if conv:                                  # inanç: pozisyon / balinanın hesabı
+                av_ = AV.get(e["addr"]) or 0
+                r_ = ev["usd"] / av_ if av_ else 0.1
+                size *= 0.6 if r_ < 0.05 else 1.0 if r_ < 0.2 else 1.4
             out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"],
-                        "ret": ev["ret"], "why": ev["why"]})
+                        "ret": ev["ret"], "why": ev["why"], "size": size})
         return out
 
     def run(trs, fixed=False):
@@ -163,7 +182,7 @@ def main():
                 halted = True; break
             if len(open_) >= 6 or any(o[2] == tr["coin"] for o in open_) or sum(1 for o in open_ if o[3] == tr["side"]) >= 4:
                 continue
-            pnl = (100.0 if fixed else eq) * MF * tr["ret"]
+            pnl = (100.0 if fixed else eq) * MF * tr["ret"] * tr.get("size", 1.0)
             open_.append((tr["out"], pnl, tr["coin"], tr["side"])); n += 1; w += pnl > 0
         for o in sorted(open_):
             eq += o[1]; peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
@@ -181,12 +200,19 @@ def main():
     if HISSE:
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
-        for win in (2, 3, 5, 8, 12):
-            line(f"ilk 20 coin: 2 balina, {win} saat içinde" + (" (şu anki)" if win == 2 else ""),
-                 build(1_000_000, None, win, 100_000, 250_000, s_saat="haftasonu"))
-        print("sadece ilk 20 coin kuralı:")
-        for win in (2, 5, 12):
-            line(f"  sadece ilk 20, {win} saat", build(1_000_000, None, win, None))
+        B = dict(t1_each=1_000_000, t1_total=None, t1_win=2, t2_thr=100_000, s_thr=250_000, s_saat="haftasonu")
+        line("ŞU ANKİ AYARLAR", build(**B))
+        print("-- 1) coin uzmanlığı (balina x coin karnesi)")
+        line("  coinde zarar ettiriyorsa o coinde kopyalama", build(**B, coin_k="blok"))
+        line("  + coinde kazandırıyorsa 1.5x büyük", build(**B, coin_k="buyut"))
+        print("-- 2) inanca göre büyüklük")
+        line("  hesabının <%5'i küçük, >%20'si büyük", build(**B, conv=True))
+        print("-- 3) kısmi kâr al (fiyat +X% olunca yarısı)")
+        for tp in (0.03, 0.06, 0.10, 0.15):
+            line(f"  fiyat %{tp*100:.0f} lehe gidince yarısını al", build(**B, tp=tp))
+        print("-- birlikte")
+        line("  coin blok + inanç", build(**B, coin_k="blok", conv=True))
+        line("  coin büyüt + inanç", build(**B, coin_k="buyut", conv=True))
         return
         line("SADECE KRİPTO", build(1_000_000, None, 2, 100_000))
         line("kripto + hisse 250K (şu anki bot)", build(1_000_000, None, 2, 100_000, 250_000))
