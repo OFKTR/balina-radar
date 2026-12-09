@@ -1,0 +1,40 @@
+name: SDK hisse kontrolü (salt okuma)
+on: workflow_dispatch
+jobs:
+  k:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q hyperliquid-python-sdk
+      - env:
+          HL_ADDRESS: ${{ secrets.HL_ADDRESS }}
+        run: |
+          python - <<'P'
+          import inspect, os, json, urllib.request
+          from hyperliquid.info import Info
+          from hyperliquid.exchange import Exchange
+          from hyperliquid.utils import constants
+          import importlib.metadata as m; print("sdk", m.version("hyperliquid-python-sdk"))
+          print("user_state:", inspect.signature(Info.user_state))
+          print("frontend_open_orders:", inspect.signature(Info.frontend_open_orders))
+          print("all_mids:", inspect.signature(Info.all_mids))
+          print(inspect.getsource(Exchange._slippage_price))
+          print(inspect.getsource(Exchange.market_close)[:1500])
+          info = Info(constants.MAINNET_API_URL, skip_ws=True, perp_dexs=["", "xyz"])
+          for n in ("BTC", "xyz:NVDA", "xyz:SP500"):
+              a = info.name_to_asset(n); print(n, "asset", a, "szDec", info.asset_to_sz_decimals.get(a))
+          addr = os.environ["HL_ADDRESS"].strip()
+          def post(p):
+              r = urllib.request.Request("https://api.hyperliquid.xyz/info", data=json.dumps(p).encode(), headers={"Content-Type": "application/json"})
+              return json.loads(urllib.request.urlopen(r).read())
+          print("abstraction:", post({"type": "userAbstraction", "user": addr}))
+          x = post({"type": "clearinghouseState", "user": addr, "dex": "xyz"})
+          print("xyz hesap:", x.get("marginSummary"), "withdrawable", x.get("withdrawable"), "poz", len(x.get("assetPositions", [])))
+          try:
+              print("user_state dex:", info.user_state(addr, dex="xyz").get("marginSummary"))
+          except Exception as e:
+              print("user_state dex hata", e)
+          print("frontendOpenOrders xyz:", post({"type": "frontendOpenOrders", "user": addr, "dex": "xyz"}))
+          print("allMids xyz örnek:", list(post({"type": "allMids", "dex": "xyz"}).items())[:3])
+          P
