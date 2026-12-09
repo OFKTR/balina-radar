@@ -1,0 +1,22 @@
+name: Hisse piyasası kontrolü (elle)
+on: workflow_dispatch
+jobs:
+  k:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: git fetch -q --depth 1 origin veri && git show origin/veri:data.json > data.json
+      - run: python scripts/hisse_kontrol.py data.json
+      - name: SDK HIP-3 desteği
+        run: |
+          pip install -q hyperliquid-python-sdk
+          python - <<'P'
+          import inspect
+          from hyperliquid.info import Info
+          from hyperliquid.exchange import Exchange
+          print("Info:", inspect.signature(Info.__init__))
+          print("Exchange:", inspect.signature(Exchange.__init__))
+          import hyperliquid, importlib.metadata as m; print("sdk", m.version("hyperliquid-python-sdk"))
+          P
