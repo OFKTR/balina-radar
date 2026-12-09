@@ -29,7 +29,7 @@ def main():
             f = V.all_fills(a, start)
         except Exception as e:
             print("!", a[:8], e); continue
-        res = []
+        res = {"kripto": [], "hisse": []}
         for e in V.episodes(f, start):
             c = e["coin"]
             r = rank.get(c)
@@ -45,15 +45,17 @@ def main():
                 continue
             if c not in cache_c:
                 cache_c[c] = V.candles(c, start - V.DAY, now); time.sleep(0.3)
-            ret, _, _ = V.sim_trade(e, k, cache_c[c], 3, mids[c], 0.15)
-            res.append(ret)
-        per[a] = {"n": len(res), "ret": round(sum(res), 4),
-                  "win": round(sum(1 for x in res if x > 0) / len(res), 2) if res else None}
-        print(f"{a[:10]} puan {w.get('puan')}: {len(res):3} işlem, toplam %{sum(res)*100:+7.1f}")
+            ret, _, _ = V.sim_trade(e, k, cache_c[c], 5, mids[c], 0.15 * 0.73)
+            res["hisse" if sr else "kripto"].append(ret)
+        per[a] = {cl: {"n": len(r), "ret": round(sum(r), 4),
+                       "win": round(sum(1 for x in r if x > 0) / len(r), 2) if r else None} for cl, r in res.items()}
+        print(f"{a[:10]} puan {w.get('puan')}: kripto {len(res['kripto']):3} işlem %{sum(res['kripto'])*100:+7.1f} | "
+              f"hisse {len(res['hisse']):3} işlem %{sum(res['hisse'])*100:+7.1f}")
         time.sleep(0.8)
     json.dump(per, open("vip_karne_baslangic.json", "w"), indent=1)
-    print(f"\n{len(per)} balina, artıda {sum(1 for v in per.values() if v['n'] and v['ret'] >= 0)}, "
-          f"ekside {sum(1 for v in per.values() if v['ret'] < 0)}, işlemsiz {sum(1 for v in per.values() if not v['n'])}")
+    for cl in ("kripto", "hisse"):
+        print(f"{cl}: artıda {sum(1 for v in per.values() if v[cl]['n'] and v[cl]['ret'] >= 0)}, "
+              f"ekside {sum(1 for v in per.values() if v[cl]['ret'] < 0)}, işlemsiz {sum(1 for v in per.values() if not v[cl]['n'])}")
 
 
 if __name__ == "__main__":

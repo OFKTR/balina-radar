@@ -94,6 +94,7 @@ DEFAULTS = {
     "vip_gecerlilik_dk": 30,         # yeni pozisyon görüldükten sonra en geç kaç dakika içinde girilir
 }
 STOCK_DEXS = ["xyz"]
+KOMUT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bot_komut.json")
 VIP_SEED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vip_karne_baslangic.json")
 FEE = 0.00045       # taker komisyonu
 SLIP = 0.0008       # sanal kayma
@@ -400,7 +401,7 @@ def close_part(book, be, coin, frac_of_now, px, reason, at_px=None):
                                    "pct": round(res / pos["margin"] * 100, 1) if pos["margin"] else 0,
                                    "reason": reason, "score": pos.get("score"), "exits": pos["exits"]})
         del book["history"][300:]
-        vip_record(book, pos, res)
+        vip_record(book, pos, res, coin)
         del book["positions"][coin]
         log(book, f"{coin} {pos['side']} KAPANDI ({reason}) → {'+' if res >= 0 else ''}{res:.2f}$")
     else:
@@ -408,22 +409,33 @@ def close_part(book, be, coin, frac_of_now, px, reason, at_px=None):
     return True
 
 
-def vip_record(book, pos, res):
-    """VIP işlemi kapandı: o balinanın kopya karnesine yaz (marjine göre getiri)."""
-    if not pos.get("follow_only") and pos.get("mode") != "vip" or not pos.get("cohort"):
+def sinif(coin):
+    return "hisse" if ":" in (coin or "") else "kripto"
+
+
+def vip_record(book, pos, res, coin=None):
+    """Kopya işlemi kapandı: o balinanın o sınıftaki (kripto/hisse) canlı karnesine yaz."""
+    if not pos.get("follow_only") and pos.get("mode") != "vip" or not pos.get("cohort") or pos.get("elle"):
         return
     for a in pos["cohort"]:
-        k = book.setdefault("vip_karne", {}).setdefault(a, {"n": 0, "ret": 0.0, "pnl": 0.0})
+        k = book.setdefault("vip_karne", {}).setdefault(f"{sinif(coin or pos.get('coin'))}:{a}", {"n": 0, "ret": 0.0, "pnl": 0.0})
         k["n"] += 1
         k["ret"] = round(k["ret"] + (res / pos["margin"] if pos.get("margin") else 0), 4)
         k["pnl"] = round(k["pnl"] + res / len(pos["cohort"]), 2)
 
 
-def vip_status(book, addr, cfg, seed):
-    """(30 günlük kopya işlem sayısı, toplam getiri, engelli mi).
-    Karne her gün son 30 günden yeniden hesaplanır; ayrıca canlı kopyalar zarardaysa da balina bırakılır."""
-    a = seed.get(addr, {"n": 0, "ret": 0.0})
-    b = book.get("vip_karne", {}).get(addr, {"n": 0, "ret": 0.0})
+def seed_of(seed, addr, cls):
+    x = seed.get(addr) or {}
+    if "n" in x:                                               # eski biçim (tek karne) = kripto
+        return x if cls == "kripto" else {"n": 0, "ret": 0.0}
+    return x.get(cls) or {"n": 0, "ret": 0.0}
+
+
+def vip_status(book, addr, cfg, seed, cls="kripto"):
+    """(30 günlük kopya işlem sayısı, toplam getiri, engelli mi) — kripto ve hisse için AYRI.
+    Karne 6 saatte bir son 30 günden yeniden hesaplanır; canlı kopyalar zarardaysa da balina o sınıfta bırakılır."""
+    a = seed_of(seed, addr, cls)
+    b = book.get("vip_karne", {}).get(f"{cls}:{addr}", {"n": 0, "ret": 0.0})
     blocked = (a["n"] > 0 and a["ret"] < cfg.get("karne_min", 0)) or \
               (b["n"] >= cfg.get("canli_karne_min_islem", 3) and b["ret"] < 0)
     return a["n"], a["ret"], blocked
@@ -474,7 +486,7 @@ def manage(book, be, coins, mids, whale_pos, cfg):
                                            "pct": round(pos["realized"] / pos["margin"] * 100, 1),
                                            "reason": "borsadaki stop", "score": pos.get("score"),
                                            "exits": pos["exits"]})
-                vip_record(book, pos, pos["realized"])
+                vip_record(book, pos, pos["realized"], coin)
                 del book["positions"][coin]
                 log(book, f"{coin} borsadaki stop ile kapandı (~{pos['realized']:+.2f}$)")
             continue
@@ -746,11 +758,12 @@ def find_entries(book, coins, mids, cfg, st, t0):
             key = f"{coin}|{side}|kopya|{last['addr']}|{last['t']}"
             if key in book.setdefault("used", {}):
                 continue
-            bad = [(e["addr"], vip_status(book, e["addr"], cfg, seed)) for e in use]
+            cls = sinif(coin)
+            bad = [(e["addr"], vip_status(book, e["addr"], cfg, seed, cls)) for e in use]
             bad = [(a, st_) for a, st_ in bad if st_[2]]
             if bad:
                 a, (n_, r_, _) = bad[0]
-                skip(st, coin, f"balina {a[:8]} kopya karnesi ekside ({n_} işlem, %{r_*100:+.0f}), kopyalanmadı")
+                skip(st, coin, f"balina {a[:8]} {cls} karnesi ekside ({n_} işlem, %{r_*100:+.0f}), kopyalanmadı")
                 continue
             if t0 - book.setdefault("cooldown", {}).get(coin, 0) < cfg.get("stop_sonrasi_bekle_saat", 6) * 3600_000:
                 continue
@@ -763,7 +776,7 @@ def find_entries(book, coins, mids, cfg, st, t0):
             if late > cfg["vip_gec_kalma"]:
                 skip(st, coin, f"fiyat balinanın girişinden %{late:.1f} kaçmış, geç kalındı")
                 continue
-            score, parts = guven(use, late, seed, wmap, cfg)
+            score, parts = guven(use, late, {e["addr"]: seed_of(seed, e["addr"], cls) for e in use}, wmap, cfg)
             if score < cfg["guven_min"]:
                 skip(st, coin, f"güvenilirlik düşük ({score}/100)")
                 continue
@@ -795,6 +808,24 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     if book["day"]["date"] != today:
         book["day"] = {"date": today, "start": eq}
     book["peak"] = max(book.get("peak", eq), eq)
+
+    # elle kapatma istekleri (sitedeki buton → GitHub isteği → bot_komut.json)
+    done = st.setdefault("komut_done", [])
+    for k in load_json(KOMUT_FILE, {}).get("kapat", []):
+        if k.get("id") in done or (k.get("defter") or "gercek") != name:
+            continue
+        done.append(k.get("id")); del done[:-200]
+        hedef = [c for c in list(book["positions"]) if k.get("coin") in ("hepsi", c)]
+        for coin in hedef:
+            try:
+                book["positions"][coin]["elle"] = True
+                close_part(book, be, coin, 1.0, mids.get(coin, book["positions"][coin]["entry"]), "elle kapatıldı")
+            except Exception as e:
+                log(book, f"{coin} elle kapatılamadı: {e}")
+        st.setdefault("komut_log", []).insert(0, {"t": t0, "id": k.get("id"), "coin": k.get("coin"), "kapanan": hedef})
+        del st["komut_log"][20:]
+        if not hedef:
+            log(book, f"elle kapatma isteği: {k.get('coin')} için açık işlem yok")
 
     # acil kapatma
     if name == "gercek" and cfg["mod"] == "hepsini_kapat":
@@ -1095,11 +1126,14 @@ def main():
            "real_account": {"mode": st.get("real_mode"), "raw": st.get("real_raw"), "equity": st.get("real_equity")},
            "cfg": {k: cfg[k] for k in DEFAULTS},
            "books": {n: summarize(b, mids) for n, b in st["books"].items() if n != "sanal" or sanal_on},
-           "vip": [{"rank": rk, "addr": w["addr"], "puan": w.get("puan"),
-                    **dict(zip(("n", "ret", "engelli"), vip_status(st["books"].get("gercek", {}), w["addr"], cfg,
-                                                                   st.get("_vip_seed", {})))),
-                    "canli": st["books"].get("gercek", {}).get("vip_karne", {}).get(w["addr"])}
+           "vip": [{"rank": rk, "addr": w["addr"], "puan": w.get("puan"), "name": w.get("name"),
+                    **{cl: dict(zip(("n", "ret", "engelli"), vip_status(st["books"].get("gercek", {}), w["addr"], cfg,
+                                                                        st.get("_vip_seed", {}), cl)),
+                                canli=st["books"].get("gercek", {}).get("vip_karne", {}).get(f"{cl}:{w['addr']}"))
+                       for cl in ("kripto", "hisse")}}
                    for rk, w in enumerate(vips, 1)] if cfg.get("kopya_modu") else [],
+           "komut": {"bekleyen": [k for k in load_json(KOMUT_FILE, {}).get("kapat", []) if k.get("id") not in st.get("komut_done", [])],
+                     "son": st.get("komut_log", [])[:10]},
            "vip_new": st.get("vip_new", [])[-20:],
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"), "evre": c.get("evre"),
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}

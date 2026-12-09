@@ -66,6 +66,7 @@ jobs:
             # bot ayarlarını her turda yeniden oku (GitHub'da değiştirince 5 dk içinde geçerli olur)
             git fetch -q --depth 1 origin main && git show origin/main:bot_ayar.json > bot_ayar.json 2>/dev/null || true
             git show origin/main:vip_karne_baslangic.json > vip_karne_baslangic.json.yeni 2>/dev/null && mv vip_karne_baslangic.json.yeni vip_karne_baslangic.json || true
+            git show origin/main:bot_komut.json > bot_komut.json.yeni 2>/dev/null && mv bot_komut.json.yeni bot_komut.json || true
             python scripts/guncelle.py || echo "tarama hatası"
             python scripts/bot.py || echo "bot hatası"
             bash scripts/yayinla.sh || echo "yayın hatası"

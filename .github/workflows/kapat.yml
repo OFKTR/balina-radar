@@ -1,0 +1,42 @@
+name: Elle kapat
+# Sitedeki "Kapat" butonu, başlığı "kapat COIN" olan bir GitHub isteği (issue) açar.
+# Sadece depo sahibinin açtığı istekler işlenir; bot 1-2 dakika içinde işlemi kapatır.
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+concurrency: { group: bot-komut, cancel-in-progress: false }
+jobs:
+  kapat:
+    if: github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, 'kapat ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Komutu yaz
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          NUM: ${{ github.event.issue.number }}
+        run: |
+          python3 - <<'P'
+          import json, os, re, time
+          coin = os.environ["TITLE"].split(" ", 1)[1].strip()
+          if not re.fullmatch(r"[A-Za-z0-9:_\-]{1,30}", coin):
+              raise SystemExit("geçersiz coin")
+          p = "bot_komut.json"
+          try:
+              d = json.load(open(p))
+          except Exception:
+              d = {"kapat": []}
+          d["kapat"] = (d.get("kapat", []) + [{"id": int(os.environ["NUM"]), "coin": coin, "t": int(time.time() * 1000)}])[-30:]
+          json.dump(d, open(p, "w"), indent=1)
+          P
+          git config user.name "OFKTR"; git config user.email "OFKTR@users.noreply.github.com"
+          git add bot_komut.json && git commit -q -m "Elle kapat: ${TITLE#kapat }"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q && break; sleep 3; done
+      - name: İsteği kapat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUM: ${{ github.event.issue.number }}
+        run: gh issue close "$NUM" -R "${{ github.repository }}" -c "Tamam, bot 1-2 dakika içinde kapatacak. Sonucu sitede Bot sekmesinde görebilirsin."
