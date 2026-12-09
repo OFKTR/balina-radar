@@ -388,7 +388,10 @@ def pick_whales(errors, st):
                   key=lambda x: -x["puan"])
     chosen = good[:C["WHALE_COUNT"]]
     if len(chosen) < C["WHALE_COUNT"]:
-        rest = [c for c in pool if c not in chosen and not c["reject"] and cache.get(c["addr"], {}).get("fills2")]
+        # boşluğu sadece işlem geçmişi gerçekten incelenmiş balinalarla doldur (incelenmemiş/robot hesap girmesin)
+        rest = [c for c in pool if c not in chosen and not c["reject"] and cache.get(c["addr"], {}).get("fills2")
+                and c.get("n_pos") is not None and c["n_pos"] <= C["MAX_POSITIONS"]
+                and (c.get("pf") is None or c["pf"] >= C["MIN_PROFIT_FACTOR"]) and c.get("puan", 0) >= 55]
         chosen += rest[:C["WHALE_COUNT"] - len(chosen)]
     have = {c["addr"] for c in chosen}
     for addr in C["MANUAL_WHALES"]:
@@ -605,10 +608,10 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 7 or not st.get("sel_complete", True):
+            or st.get("sel_v") != 8 or not st.get("sel_complete", True):
         try:
             whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
-            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 7
+            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 8
             st["sel_complete"] = complete
             if whales:
                 old = {w["addr"] for w in st["whales"]}
@@ -620,7 +623,7 @@ def run():
                 if {w["addr"] for w in whales} != old:
                     st["set_changed_t"] = t0   # balina listesi değişti: eski geçmişle kıyas yapılmaz
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 7
+                st["sel_v"] = 8
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
