@@ -107,7 +107,7 @@ def main():
             return wd in (5, 6) or hm < 14.5 or hm >= 21
         return False
 
-    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None):
+    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None, kmin=0):
         out, solo = [], collections.defaultdict(list)
         evs = []
         for e in eps:
@@ -124,8 +124,10 @@ def main():
                 evs.append(ev)
                 solo[e["addr"]].append(ev)
         evs.sort(key=lambda x: x["t"])
-        def karne_ok(a, t):
-            rs = [x["ret"] for x in solo[a] if t - 30 * DAY <= x["out"] < t]
+        def karne_ok(a, t, cls):
+            rs = [x["ret"] for x in solo[a] if t - 30 * DAY <= x["out"] < t and (x["e"]["crank"] > 1000) == (cls == "h")]
+            if len(rs) < kmin:
+                return False                      # kanıtlanmış karne istenirse: en az kmin işlem
             return not rs or sum(rs) >= 0
         for i, ev in enumerate(evs):
             e = ev["e"]
@@ -140,7 +142,7 @@ def main():
                 use = [prev[-1]["e"]["addr"], e["addr"]]
             else:
                 use = [e["addr"]]
-            if not all(karne_ok(a, ev["t"]) for a in use):
+            if not all(karne_ok(a, ev["t"], "h" if e["crank"] > 1000 else "k") for a in use):
                 continue
             if s_saat and e["crank"] > 1000 and us_closed(ev["t"], s_saat):
                 continue
@@ -179,6 +181,11 @@ def main():
     if HISSE:
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
+        print("karne: 'yoksa da kopyala' (şu anki) / 'en az N kopya işlemi ve artıda olmalı'")
+        for km in (0, 1, 2, 3):
+            line(f"ŞU ANKİ AYARLAR, karne en az {km} işlem" + (" (şu anki)" if km == 0 else ""),
+                 build(1_000_000, None, 2, 100_000, 250_000, s_saat="haftasonu", kmin=km))
+        return
         line("SADECE KRİPTO", build(1_000_000, None, 2, 100_000))
         line("kripto + hisse 250K (şu anki bot)", build(1_000_000, None, 2, 100_000, 250_000))
         line("  + hafta sonu yeni hisse yok", build(1_000_000, None, 2, 100_000, 250_000, s_saat="haftasonu"))
