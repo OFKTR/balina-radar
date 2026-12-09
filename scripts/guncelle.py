@@ -26,6 +26,7 @@ LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 
 CONFIG = {
     "WHALE_COUNT": 40,
+    "MIN_PUAN": 55,                   # bu puanın altındaki balina listeye girmez (40 dolmasa bile)
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
@@ -384,7 +385,8 @@ def pick_whales(errors, st):
         c["puan"], c["puan_parts"] = whale_score(c)
         if c.get("avg_down") is not None and c["avg_down"] > 0.6 and (c.get("closes") or 0) >= 10 and not c.get("proven"):
             c["reject"].append("zarardaki pozisyonlarına sürekli ekleme yapıyor")
-    good = sorted([c for c in checked if not c["reject"] and cache.get(c["addr"], {}).get("fills2")],
+    good = sorted([c for c in checked if not c["reject"] and cache.get(c["addr"], {}).get("fills2")
+                   and c["puan"] >= C["MIN_PUAN"]],
                   key=lambda x: -x["puan"])
     chosen = good[:C["WHALE_COUNT"]]
     if len(chosen) < C["WHALE_COUNT"]:
@@ -608,10 +610,10 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 8 or not st.get("sel_complete", True):
+            or st.get("sel_v") != 9 or not st.get("sel_complete", True):
         try:
             whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
-            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 8
+            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 9
             st["sel_complete"] = complete
             if whales:
                 old = {w["addr"] for w in st["whales"]}
@@ -623,7 +625,7 @@ def run():
                 if {w["addr"] for w in whales} != old:
                     st["set_changed_t"] = t0   # balina listesi değişti: eski geçmişle kıyas yapılmaz
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 8
+                st["sel_v"] = 9
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
@@ -697,6 +699,9 @@ def run():
                         break
         except Exception as e:
             errors.append(f"{addr[:8]} spot: {e}")
+        if len(pos) > C["MAX_POSITIONS"]:                     # canlıda robot gibi davranıyor: sinyale katma
+            print(f"{addr[:8]} {len(pos)} pozisyonla robot hesap gibi, bu tur sayılmadı")
+            continue
         for p in pos:
             p["spot_hedge"] = round(min(p["usd"], spot.get(p["coin"], 0))) if p["side"] == "SHORT" else 0
         av = av + spot_usdc                                   # birleşik hesapta USDC spot tarafında durur
