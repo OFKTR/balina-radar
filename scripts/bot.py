@@ -84,6 +84,7 @@ DEFAULTS = {
     "hisse_modu": True,              # trade[XYZ] hisse/emtia piyasaları (NVDA, SP500, GOLD...)
     "hisse_siniri": 50,              # hacme göre ilk kaç hisse/emtia
     "hisse_min_usd": 250_000,        # tek balina en az bu kadar yeni pozisyon açarsa
+    "hisse_haftasonu": True,         # cuma 20:00 - pazartesi 14:30 (UTC) arası yeni hisse işlemi açma (testte hafta sonu açılanlar %23 kazandı)
     "karne_min": 0,                  # balinanın 30 günlük kopya getirisi bundan düşükse kopyalama (0 = eksi olmasın)
     "canli_karne_min_islem": 3,      # canlıda en az bu kadar işlemden sonra kopyası zarardaysa da bırak
     "guven_min": 0,                  # güvenilirlik puanı bundan düşükse girme (0 = puan sadece bilgi; testte filtre işe yaramadı)
@@ -759,6 +760,11 @@ def find_entries(book, coins, mids, cfg, st, t0):
             if key in book.setdefault("used", {}):
                 continue
             cls = sinif(coin)
+            if cls == "hisse" and cfg.get("hisse_haftasonu", True):
+                g_ = time.gmtime(t0 / 1000); hm_ = g_.tm_hour + g_.tm_min / 60
+                if (g_.tm_wday == 4 and hm_ >= 20) or g_.tm_wday in (5, 6) or (g_.tm_wday == 0 and hm_ < 14.5):
+                    skip(st, coin, "hafta sonu: hisse piyasası kapalı, yeni hisse işlemi açılmıyor (pazartesi 17:30'da açılır)")
+                    continue
             bad = [(e["addr"], vip_status(book, e["addr"], cfg, seed, cls)) for e in use]
             bad = [(a, st_) for a, st_ in bad if st_[2]]
             if bad:

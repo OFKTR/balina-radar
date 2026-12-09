@@ -58,5 +58,6 @@
   "guven_boyut": false,
   "hisse_modu": true,
   "hisse_siniri": 50,
-  "hisse_min_usd": 250000
+  "hisse_min_usd": 250000,
+  "hisse_haftasonu": true
 }
