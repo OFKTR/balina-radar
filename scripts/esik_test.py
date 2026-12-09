@@ -53,10 +53,21 @@ def sim(e, k, cs, ct, last_px):
 
 
 def main():
+    global LEV
+    import os
     data = json.load(open(sys.argv[1]))
-    rank = data["coin_rank"]
+    rank = dict(data["coin_rank"])
+    HISSE = bool(os.environ.get("HISSE"))
+    srank = {}
+    if HISSE:
+        V.ALLOW_DEX.add("xyz")
+        meta, ctxs = V.post({"type": "metaAndAssetCtxs", "dex": "xyz"})
+        vol = sorted(((u["name"], float(c.get("dayNtlVlm") or 0)) for u, c in zip(meta["universe"], ctxs)), key=lambda x: -x[1])
+        srank = {n: i for i, (n, _) in enumerate(vol[:50], 1)}
     now = int(time.time() * 1000); start = now - 182 * DAY; cut = now - 30 * DAY
     mids = {k: float(v) for k, v in V.post({"type": "allMids"}).items() if not k.startswith("@")}
+    if HISSE:
+        mids.update({k: float(v) for k, v in V.post({"type": "allMids", "dex": "xyz"}).items()})
     eps = []
     for w in data["whales"]:
         try:
@@ -64,8 +75,8 @@ def main():
         except Exception as ex:
             print("!", ex); continue
         for e in V.episodes(f, start):
-            if rank.get(e["coin"]) and e["coin"] in mids:
-                e["addr"], e["crank"] = w["addr"], rank[e["coin"]]
+            if (rank.get(e["coin"]) or srank.get(e["coin"])) and e["coin"] in mids:
+                e["addr"], e["crank"] = w["addr"], rank.get(e["coin"]) or (1000 + srank[e["coin"]])
                 e["tend"] = e["pts"][-1][0] if e.get("closed") else now
                 eps.append(e)
         time.sleep(0.8)
@@ -87,11 +98,16 @@ def main():
                 cache[key] = {"e": e, "k": k, "t": e["pts"][k][0], "ret": ret, "out": to or now, "why": why}
         return cache[key]
 
-    def build(t1_each, t1_total, t1_win, t2_thr):
+    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True):
         out, solo = [], collections.defaultdict(list)
         evs = []
         for e in eps:
-            thr = (t1_each if e["crank"] <= 20 else t2_thr)
+            if e["crank"] > 1000:
+                thr = s_thr
+            elif not crypto:
+                thr = None
+            else:
+                thr = (t1_each if e["crank"] <= 20 else t2_thr)
             if thr is None:
                 continue
             ev = event(e, thr)
@@ -104,7 +120,7 @@ def main():
             return not rs or sum(rs) >= 0
         for i, ev in enumerate(evs):
             e = ev["e"]
-            if e["crank"] <= 20:
+            if e["crank"] <= 20 or (e["crank"] > 1000 and s_two):
                 prev = [x for x in evs[:i] if x["e"]["coin"] == e["coin"] and x["e"]["side"] == e["side"]
                         and x["e"]["addr"] != e["addr"] and ev["t"] - x["t"] <= t1_win * H
                         and x["e"]["tend"] > ev["t"]]
@@ -149,8 +165,16 @@ def main():
 
     hdr = f"{'ayar':44} | 6 ay sonu | işlem      | kazan | düşüş | ilk 5 ay | son ay"
     import os
+    if HISSE:
+        LEV = 5
+        print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
+        line("SADECE KRİPTO (şu anki bot)", build(1_000_000, None, 2, 100_000))
+        for st_, two in ((100_000, False), (250_000, False), (500_000, False), (1_000_000, False), (250_000, True), (500_000, True)):
+            line(f"sadece hisse: {'2 balina' if two else 'tek balina'} {st_/1e3:.0f}K", build(None, None, 2, None, st_, two, crypto=False))
+        for st_, two in ((100_000, False), (250_000, False), (500_000, False), (250_000, True)):
+            line(f"kripto + hisse {'2 balina' if two else 'tek'} {st_/1e3:.0f}K", build(1_000_000, None, 2, 100_000, st_, two))
+        return
     if os.environ.get("LEVS"):
-        global LEV
         print("\n---- KALDIRAÇ KARŞILAŞTIRMASI (ilk20: 2 balina x 1M$ 2 saat, diğer: 100K$) ----"); print(hdr)
         for lv in [int(x) for x in os.environ["LEVS"].split(",")]:
             LEV = lv; cache.clear()

@@ -20,6 +20,7 @@ INFO = "https://api.hyperliquid.xyz/info"
 H = 3600_000
 DAY = 24 * H
 FEE, SLIP = 0.00045, 0.001
+ALLOW_DEX = set()   # hisse/emtia alt borsaları (ör. "xyz") dahil edilsin mi
 
 
 def post(p, timeout=60):
@@ -81,7 +82,7 @@ def episodes(fills, start):
     per = collections.defaultdict(list)
     for f in fills:
         c = f["coin"]
-        if c.startswith("@") or ":" in c:
+        if c.startswith("@") or (":" in c and c.split(":")[0] not in ALLOW_DEX):
             continue
         sz = float(f["sz"]) * (1 if f["side"] == "B" else -1)
         st = float(f.get("startPosition") or 0)
