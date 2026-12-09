@@ -14,6 +14,8 @@ V.SLIP = 0.002
 def main():
     data = json.load(open(sys.argv[1]))
     rank = data.get("coin_rank") or {}
+    if not rank:
+        print("data.json'da coin sıralaması yok, karne yazılmadı"); sys.exit(1)
     now = int(time.time() * 1000); start = now - 30 * V.DAY
     mids = {k: float(v) for k, v in V.post({"type": "allMids"}).items() if not k.startswith("@")}
     per, cache_c = {}, {}
