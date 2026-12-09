@@ -25,12 +25,13 @@ INFO_URL = "https://api.hyperliquid.xyz/info"
 LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 
 CONFIG = {
-    "WHALE_COUNT": 40,
-    "MIN_PUAN": 55,                   # bu puanın altındaki balina listeye girmez (40 dolmasa bile)
+    "WHALE_COUNT": 50,
+    "MIN_PUAN": 45,                   # bu puanın altındaki balina listeye girmez (50 dolmasa bile)
+    "COIN_RANK_COUNT": 100,           # bot için hacme göre ilk 100 coin sıralaması
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
-    "CANDIDATES_TO_CHECK": 500,       # uzun dönem geçmişi incelenecek aday sayısı (hepsi)
+    "CANDIDATES_TO_CHECK": 900,       # uzun dönem geçmişi incelenecek aday sayısı (hepsi)
     "PER_RUN_HISTORY": 15,            # her turda en fazla bu kadar adayın geçmişi çekilir (hafıza 24 saat)
     "PER_RUN_FILLS": 3,               # her turda en fazla bu kadar adayın işlem karnesi çekilir
     "CACHE_HOURS": 24,
@@ -42,13 +43,13 @@ CONFIG = {
     "PROVEN_MAX_DD": 0.50,            # ... tüm geçmişteki en büyük düşüş %50'den az
     "MAX_MONTH_DD": 0.50,             # ay içinde hesabının yarısından fazlasını kaybeden elenir
     "MAX_POSITIONS": 30,              # bundan fazla açık pozisyon = robot / piyasa yapıcı
-    "MIN_ACCOUNT_VALUE": 1_000_000,
-    "MIN_ALLTIME_PNL": 1_000_000,
+    "MIN_ACCOUNT_VALUE": 300_000,
+    "MIN_ALLTIME_PNL": 300_000,
     "MAX_MONTH_ROI": 2.0,
     "MIN_WEEK_ROI": -0.10,
     "MAX_VOLUME_RATIO": 150,
     "MIN_CONSISTENCY": 0.45,          # 30 günün en az %45'i kârlı kapanmış olsun
-    "FILL_CHECK_CANDIDATES": 50,      # işlem karnesi çıkarılacak aday sayısı
+    "FILL_CHECK_CANDIDATES": 150,     # işlem karnesi çıkarılacak aday sayısı
     "MIN_PROFIT_FACTOR": 1.0,         # kâr faktörü bunun altındaysa (zarar ettiren balina) listeye alma
     "MIN_CLOSES_FOR_PF": 10,          # karne için en az bu kadar kapanmış işlem olsun
     "FRESH_HOURS": 12,                # "toplu giriş" penceresi (saat): balinalar dakikalar/saatler arayla girebilir
@@ -393,7 +394,7 @@ def pick_whales(errors, st):
         # boşluğu sadece işlem geçmişi gerçekten incelenmiş balinalarla doldur (incelenmemiş/robot hesap girmesin)
         rest = [c for c in pool if c not in chosen and not c["reject"] and cache.get(c["addr"], {}).get("fills2")
                 and c.get("n_pos") is not None and c["n_pos"] <= C["MAX_POSITIONS"]
-                and (c.get("pf") is None or c["pf"] >= C["MIN_PROFIT_FACTOR"]) and c.get("puan", 0) >= 55]
+                and (c.get("pf") is None or c["pf"] >= C["MIN_PROFIT_FACTOR"]) and c.get("puan", 0) >= C["MIN_PUAN"]]
         chosen += rest[:C["WHALE_COUNT"] - len(chosen)]
     have = {c["addr"] for c in chosen}
     for addr in C["MANUAL_WHALES"]:
@@ -610,10 +611,10 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 9 or not st.get("sel_complete", True):
+            or st.get("sel_v") != 10 or not st.get("sel_complete", True):
         try:
             whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
-            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 9
+            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 10
             st["sel_complete"] = complete
             if whales:
                 old = {w["addr"] for w in st["whales"]}
@@ -625,7 +626,7 @@ def run():
                 if {w["addr"] for w in whales} != old:
                     st["set_changed_t"] = t0   # balina listesi değişti: eski geçmişle kıyas yapılmaz
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 9
+                st["sel_v"] = 10
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
@@ -988,6 +989,7 @@ def run():
     dir_s = sum(p["dir"] for w in wout for p in w["pos"] if p["side"] == "SHORT")
     out = {
         "version": 3, "updated": t0, "errors": errors, "whale_count": len(wout),
+        "coin_rank": {c: i for i, c in enumerate(sorted(mkt, key=lambda c: -(mkt[c].get("vol24") or 0))[:C["COIN_RANK_COUNT"]], 1)},
         "candidates": st.get("candidates"), "checked": st.get("checked"),
         "whales_updated": int(st.get("whales_updated", 0) * 1000),
         "overall": {"long_usd": total_l, "short_usd": total_s,

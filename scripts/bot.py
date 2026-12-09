@@ -69,14 +69,25 @@ DEFAULTS = {
     # --- çıkış: bizim taraftaki çoğunluk yorulursa (kâr alıyorsa) yarısını kapat, dönüş başlarsa hepsini
     "yorgunlukta_azalt": True,
     # --- VIP modu: en iyi balinalar yeni pozisyon açınca hemen kopyala (skor/trend/çoğunluk şartı yok)
-    "vip_modu": True,
-    "vip_balina_sayisi": 20,         # puanı en yüksek kaç balina VIP
+    # --- KOPYA MODU (ana mod): takip edilen balinaların YENİ pozisyonları
+    #   ilk 20 coin (hacme göre): kısa sürede en az 2 balina, her biri en az 1M$ aynı yöne → gir
+    #   21-100. coinler: tek balina en az 100K$, hedge değilse → gir
+    #   balinanın kopya karnesi (son 30 gün) eksideyse o balina kopyalanmaz
+    "kopya_modu": True,
+    "toplu_modu": False,             # eski "toplu giriş" yolu
+    "coin_siniri": 100,              # hacme göre ilk kaç coin
+    "ust_coin_sayisi": 20,           # "ilk 20" grubu
+    "ust_min_usd": 1_000_000,        # ilk 20 coinde balina başına en az
+    "ust_min_balina": 2,             # ilk 20 coinde en az kaç balina
+    "ust_pencere_saat": 2,           # ilk 20 coinde balinalar en fazla bu kadar saat arayla girmiş olmalı
+    "alt_min_usd": 100_000,          # 21-100. coinlerde en az
+    "karne_min": 0,                  # balinanın 30 günlük kopya getirisi bundan düşükse kopyalama (0 = eksi olmasın)
+    "canli_karne_min_islem": 3,      # canlıda en az bu kadar işlemden sonra kopyası zarardaysa da bırak
+    "guven_min": 45,                 # güvenilirlik puanı bundan düşükse girme (0-100)
     "vip_kaldirac": 3,
-    "vip_boyut": 0.7,                # normal marjinin bu kadarı (tek balinaya güveniyoruz)
+    "vip_boyut": 0.73,               # tam güvende normal marjinin bu kadarı (güvene göre %60'ına kadar küçülür)
     "vip_gec_kalma": 2,              # fiyat balinanın girişinden bu kadar (%) kaçtıysa girme
-    "vip_min_usd": 20_000,           # balinanın pozisyonu en az bu kadar olmalı (deneme pozisyonlarını sayma)
     "vip_gecerlilik_dk": 30,         # yeni pozisyon görüldükten sonra en geç kaç dakika içinde girilir
-    "vip_karne_min_islem": 5,        # bu kadar işlemden sonra kopyası zarardaysa balina VIP'ten çıkar
 }
 VIP_SEED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vip_karne_baslangic.json")
 FEE = 0.00045       # taker komisyonu
@@ -372,20 +383,23 @@ def close_part(book, be, coin, frac_of_now, px, reason, at_px=None):
 
 def vip_record(book, pos, res):
     """VIP işlemi kapandı: o balinanın kopya karnesine yaz (marjine göre getiri)."""
-    if pos.get("mode") != "vip" or not pos.get("cohort"):
+    if not pos.get("follow_only") and pos.get("mode") != "vip" or not pos.get("cohort"):
         return
-    k = book.setdefault("vip_karne", {}).setdefault(pos["cohort"][0], {"n": 0, "ret": 0.0, "pnl": 0.0})
-    k["n"] += 1
-    k["ret"] = round(k["ret"] + (res / pos["margin"] if pos.get("margin") else 0), 4)
-    k["pnl"] = round(k["pnl"] + res, 2)
+    for a in pos["cohort"]:
+        k = book.setdefault("vip_karne", {}).setdefault(a, {"n": 0, "ret": 0.0, "pnl": 0.0})
+        k["n"] += 1
+        k["ret"] = round(k["ret"] + (res / pos["margin"] if pos.get("margin") else 0), 4)
+        k["pnl"] = round(k["pnl"] + res / len(pos["cohort"]), 2)
 
 
 def vip_status(book, addr, cfg, seed):
-    """(işlem sayısı, toplam getiri, engelli mi): test karnesi + canlı karne birlikte."""
+    """(30 günlük kopya işlem sayısı, toplam getiri, engelli mi).
+    Karne her gün son 30 günden yeniden hesaplanır; ayrıca canlı kopyalar zarardaysa da balina bırakılır."""
     a = seed.get(addr, {"n": 0, "ret": 0.0})
     b = book.get("vip_karne", {}).get(addr, {"n": 0, "ret": 0.0})
-    n, r = a["n"] + b["n"], a["ret"] + b["ret"]
-    return n, r, (n >= cfg["vip_karne_min_islem"] and r < 0)
+    blocked = (a["n"] > 0 and a["ret"] < cfg.get("karne_min", 0)) or \
+              (b["n"] >= cfg.get("canli_karne_min_islem", 3) and b["ret"] < 0)
+    return a["n"], a["ret"], blocked
 
 
 def cohort_usd(coin, side, addrs, whale_pos):
@@ -439,7 +453,7 @@ def manage(book, be, coins, mids, whale_pos, cfg):
             continue
         pos["best"] = max(pos["best"], px) if s > 0 else min(pos["best"], px)
         c = coins.get(coin)
-        vip = pos.get("mode") == "vip"
+        vip = pos.get("follow_only") or pos.get("mode") == "vip"
         # 2) uzlaşı bozuldu mu (VIP işlemlerde bakılmaz: sadece kendi balinasını takip eder)
         if not vip and c and ((c.get("sig_side") and c["sig_side"] != pos["side"] and c.get("score", 0) >= 50)
                   or c.get("score", 0) < 30):
@@ -549,11 +563,47 @@ def market_checks(coin, side, px, score, cfg, st):
     return True
 
 
+def usd_s(x):
+    return f"{x/1e6:.1f}M$" if x >= 1e6 else f"{x/1e3:.0f}K$"
+
+
+def coin_ok(e, cfg):
+    """Coin ilk 100'de mi ve pozisyon o grubun eşiğini geçiyor mu."""
+    r = e.get("crank")
+    if not r or r > cfg["coin_siniri"]:
+        return False
+    return e["usd"] >= (cfg["ust_min_usd"] if r <= cfg["ust_coin_sayisi"] else cfg["alt_min_usd"])
+
+
+def guven(use, late, seed, wmap, cfg):
+    """Güvenilirlik puanı 0-100 ve parçaları.
+    balina kalitesi 25 · kopya karnesi 30 · inanç (pozisyon/hesap) 20 · balina sayısı 10 · fiyat yakınlığı 15"""
+    q = sum(min(1, max(0, ((wmap.get(e["addr"], {}).get("puan") or 50) - 45) / 45)) for e in use) / len(use)
+    ks = []
+    for e in use:
+        k = seed.get(e["addr"])
+        if not k or not k.get("n"):
+            ks.append(0.3)                                   # karnesi yok: orta-altı
+        else:
+            ks.append(min(1, max(0, k["ret"] / 1.0)) * 0.8 + (0.2 if (k.get("win") or 0) >= 0.5 else 0))
+    kq = sum(ks) / len(ks)
+    conv = []
+    for e in use:
+        av = wmap.get(e["addr"], {}).get("av") or 0
+        conv.append(min(1, max(0, (e["usd"] / av - 0.03) / 0.3)) if av else 0.3)
+    cv = sum(conv) / len(conv)
+    nn = 1.0 if len(use) >= 2 else 0.4
+    lt = min(1, max(0, 1 - max(late, 0) / max(cfg["vip_gec_kalma"], 0.1)))
+    parts = {"balina": round(q * 25), "karne": round(kq * 30), "inanc": round(cv * 20),
+             "sayi": round(nn * 10), "fiyat": round(lt * 15)}
+    return sum(parts.values()), parts
+
+
 def find_entries(book, coins, mids, cfg, st, t0):
     out = []
     for coin, c in coins.items():
         fr = c.get("fresh") or {}
-        if not fr.get("trigger"):
+        if not fr.get("trigger") or not cfg.get("toplu_modu", True):
             continue
         key = coin + fr["side"]
         first = st["seen"].setdefault(key, t0)
@@ -637,38 +687,67 @@ def find_entries(book, coins, mids, cfg, st, t0):
         out.append((c.get("score", 0), coin, c, cand, px))
     for k in [k for k in st.get("seen2", {}) if k not in active]:
         del st["seen2"][k]
-    # ---- VIP: en iyi balinalardan birinin yeni pozisyonu
-    if cfg.get("vip_modu"):
+    # ---- KOPYA MODU
+    if cfg.get("kopya_modu"):
         seed = st.get("_vip_seed", {})
-        for ev_ in st.get("vip_new", []):
-            coin, side, addr = ev_["coin"], ev_["side"], ev_["addr"]
-            if t0 - ev_["t"] > cfg["vip_gecerlilik_dk"] * 60_000 or coin in book["positions"]:
+        wmap = st.get("_wmap", {})
+        evs = [e for e in st.get("vip_new", []) if coin_ok(e, cfg)]
+        groups = {}
+        for e in evs:
+            groups.setdefault((e["coin"], e["side"]), []).append(e)
+        for (coin, side), es in groups.items():
+            es.sort(key=lambda e: e["t"])
+            last = es[-1]
+            if t0 - last["t"] > cfg["vip_gecerlilik_dk"] * 60_000 or coin in book["positions"]:
                 continue
-            key = f"{coin}|{side}|vip|{addr}|{ev_['t']}"
+            ust = last["crank"] <= cfg["ust_coin_sayisi"]
+            if ust:
+                win = [e for e in es if last["t"] - e["t"] <= cfg["ust_pencere_saat"] * 3600_000]
+                addrs = []
+                for e in win:
+                    if e["addr"] not in addrs:
+                        addrs.append(e["addr"])
+                if len(addrs) < cfg["ust_min_balina"]:
+                    if len(addrs) == 1:
+                        skip(st, coin, f"ilk 20 coin: 1 balina girdi ({usd_s(last['usd'])}), ikinci balina bekleniyor")
+                    continue
+                use = [next(e for e in reversed(win) if e["addr"] == a) for a in addrs]
+            else:
+                use = [last]
+            key = f"{coin}|{side}|kopya|{last['addr']}|{last['t']}"
             if key in book.setdefault("used", {}):
                 continue
-            n_, r_, blocked = vip_status(book, addr, cfg, seed)
-            if blocked:
-                skip(st, coin, f"VIP balina {addr[:8]} kopyası zararda ({n_} işlem, %{r_*100:+.0f}), VIP'ten çıktı")
+            bad = [(e["addr"], vip_status(book, e["addr"], cfg, seed)) for e in use]
+            bad = [(a, st_) for a, st_ in bad if st_[2]]
+            if bad:
+                a, (n_, r_, _) = bad[0]
+                skip(st, coin, f"balina {a[:8]} kopya karnesi ekside ({n_} işlem, %{r_*100:+.0f}), kopyalanmadı")
                 continue
             if t0 - book.setdefault("cooldown", {}).get(coin, 0) < cfg.get("stop_sonrasi_bekle_saat", 6) * 3600_000:
                 continue
-            if any(x[1] == coin for x in out):
-                out = [x for x in out if x[1] != coin]                 # aynı coinde VIP önceliklidir
             px = mids.get(coin)
             if not px:
                 continue
-            s = sgn(side)
-            if ev_.get("entry"):
-                gain = (px / ev_["entry"] - 1) * 100 * s
-                if gain > cfg["vip_gec_kalma"]:
-                    skip(st, coin, f"VIP: fiyat balinanın girişinden %{gain:.1f} kaçmış")
-                    continue
+            s_ = sgn(side)
+            ent = [e["entry"] for e in use if e.get("entry")]
+            late = max(((px / x - 1) * 100 * s_ for x in ent), default=0)
+            if late > cfg["vip_gec_kalma"]:
+                skip(st, coin, f"fiyat balinanın girişinden %{late:.1f} kaçmış, geç kalındı")
+                continue
+            score, parts = guven(use, late, seed, wmap, cfg)
+            if score < cfg["guven_min"]:
+                skip(st, coin, f"güvenilirlik düşük ({score}/100)")
+                continue
+            boy = cfg["vip_boyut"] * (0.6 + 0.4 * min(1, max(0, (score - cfg["guven_min"]) / max(1, 90 - cfg["guven_min"]))))
+            if any(x[1] == coin for x in out):
+                out = [x for x in out if x[1] != coin]
             c = coins.get(coin) or {"coin": coin}
-            cand = {"side": side, "whales": 1, "against": None, "addrs": [addr], "usd": ev_["usd"],
-                    "avg_px": ev_.get("entry"), "mode": "vip", "boyut": cfg["vip_boyut"], "key": key,
-                    "first": ev_["t"], "last_t": ev_["t"], "vip_rank": ev_.get("rank")}
-            out.append((95, coin, c, cand, px))
+            mode = "çift balina" if len(use) > 1 else "tek balina"
+            cand = {"side": side, "whales": len(use), "against": None, "addrs": [e["addr"] for e in use],
+                    "usd": sum(e["usd"] for e in use), "avg_px": (sum(ent) / len(ent)) if ent else None,
+                    "mode": mode, "boyut": round(boy, 3), "key": key, "first": es[0]["t"], "last_t": last["t"],
+                    "follow_only": True, "guven": score, "guven_parts": parts, "crank": last["crank"]}
+            out.append((50 + score, coin, c, cand, px))
     out.sort(key=lambda x: -x[0])
     return out
 
@@ -730,7 +809,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             if same >= cfg["max_ayni_yon"]:
                 skip(st, coin, f"aynı yönde zaten {same} işlem var")
                 continue
-            is_vip = fr.get("mode") == "vip"
+            is_vip = fr.get("follow_only") or fr.get("mode") == "vip"
             if not is_vip:
                 ck = st.setdefault("mcheck", {}).get(coin + fr["side"])
                 if ck is None or t0 - ck[0] > 4 * 60_000:
@@ -769,18 +848,20 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                    "best": fill, "tp_done": 0, "realized": 0.0, "exits": [], "score": score,
                    "cohort": fr.get("addrs", []),
                    "cohort_peak": cohort_usd(coin, fr["side"], fr.get("addrs", []), whale_pos),
+                   "follow_only": bool(fr.get("follow_only")),
                    "mode": fr.get("mode"), "trigger": {
                        "mode": fr.get("mode"), "against": fr.get("against"),
                        "whales": fr["whales"], "usd": fr["usd"], "avg_px": fr["avg_px"],
                        "gecikme_dk": round((now_ms() - fr["last_t"]) / 60_000, 1) if fr.get("last_t") else None,
                        "ilk_balina_dk": round((now_ms() - fr["first_t"]) / 60_000, 1) if fr.get("first_t") else None,
                        "sapma_yuzde": round((fill / fr["avg_px"] - 1) * 100 * s, 2) if fr.get("avg_px") else None,
-                       "evre": (c.get("evre") or {}).get("phase"), "vip_rank": fr.get("vip_rank"),
+                       "evre": (c.get("evre") or {}).get("phase"), "guven": fr.get("guven"),
+                       "guven_parts": fr.get("guven_parts"), "coin_sira": fr.get("crank"), "addrs": fr.get("addrs"),
                        "defter": st.get("book_imb", {}).get(coin)}}
             book["positions"][coin] = pos
             book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", st["seen"].get(coin + fr["side"]))
             if is_vip:
-                for k_ in [k_ for k_, v_ in book["used"].items() if "|vip|" in k_ and t0 - (v_ or 0) > 2 * 86400_000]:
+                for k_ in [k_ for k_, v_ in book["used"].items() if ("|vip|" in k_ or "|kopya|" in k_) and t0 - (v_ or 0) > 2 * 86400_000]:
                     del book["used"][k_]
             if name == "gercek":                                        # stop likidasyondan önce mi
                 liq = be.liq_of(coin)
@@ -796,7 +877,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 continue
             log(book, f"[{fr.get('mode')}] {coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
                       f"stop {pos['stop']:.6g} (%{d*100:.1f}) · "
-                      + (f"VIP balina #{fr.get('vip_rank')} {fr['addrs'][0][:8]} {fr['usd']/1e3:.0f}k$" if is_vip else
+                      + (f"{fr['whales']} balina {usd_s(fr['usd'])} · coin #{fr.get('crank')} · güven {fr.get('guven')}" if is_vip else
                          f"{fr['whales']} balina {fr['usd']/1e6:.1f}M$ · skor {score}"))
     book["equity"] = be.equity()
     book["day_blocked"] = day_block
@@ -868,11 +949,14 @@ def main():
     whale_pos = {}
     for w in data.get("whales", []):
         whale_pos[w["addr"]] = [{"coin": p["coin"], "side": p["side"], "usd": p["usd"]} for p in w["pos"]]
-    # VIP: puanı en yüksek balinaların YENİ açtığı pozisyonlar (bir önceki tura göre)
+    # KOPYA: takip edilen bütün balinaların YENİ açtığı pozisyonlar (bir önceki tura göre)
     st["_vip_seed"] = load_json(VIP_SEED, {})
-    vips = sorted(data.get("whales", []), key=lambda w: -(w.get("puan") or 0))[:int(cfg.get("vip_balina_sayisi", 20))]
+    rank = data.get("coin_rank") or {}
+    vips = sorted(data.get("whales", []), key=lambda w: -(w.get("puan") or 0))
+    st["_wmap"] = {w["addr"]: {"puan": w.get("puan"), "av": w.get("av")} for w in vips}
     prev = st.setdefault("vip_prev", {})
-    st["vip_new"] = [e for e in st.get("vip_new", []) if t0 - e["t"] < 3600_000]
+    keep_ms = max(3600_000, int(cfg.get("ust_pencere_saat", 2) * 3600_000) + 1800_000)
+    st["vip_new"] = [e for e in st.get("vip_new", []) if t0 - e["t"] < keep_ms]
     for rk, w in enumerate(vips, 1):
         a = w["addr"]
         first_look = a not in prev
@@ -883,14 +967,16 @@ def main():
             if first_look or old.get(c_) == s_:
                 seen_now[c_] = s_                              # zaten biliyorduk (ya da ilk kez bakıyoruz)
                 continue
-            if p["usd"] < cfg.get("vip_min_usd", 0):
+            cr = rank.get(c_)
+            thr = (cfg["ust_min_usd"] if cr and cr <= cfg["ust_coin_sayisi"] else cfg["alt_min_usd"])
+            if p["usd"] < thr:
                 continue                                       # henüz küçük: büyüyünce yakalanır
             seen_now[c_] = s_
-            if s_ == "SHORT" and (p.get("spot_hedge") or 0) >= 0.5 * p["usd"]:
-                continue                                       # elindeki spotu korumak için açılmış short
-            st["vip_new"].append({"t": t0, "addr": a, "rank": rk, "coin": c_, "side": s_,
+            if p.get("is_hedge") or (s_ == "SHORT" and (p.get("spot_hedge") or 0) >= 0.5 * p["usd"]):
+                continue                                       # hedge: yön tahmini değil
+            st["vip_new"].append({"t": t0, "addr": a, "rank": rk, "coin": c_, "side": s_, "crank": cr,
                                   "usd": round(p["usd"]), "entry": p.get("entry")})
-            print(f"VIP: #{rk} {a[:8]} yeni {c_} {s_} {p['usd']/1e3:.0f}k$")
+            print(f"KOPYA: {a[:8]} yeni {c_} (#{cr}) {s_} {p['usd']/1e3:.0f}k$")
         prev[a] = seen_now
     for a in [a for a in prev if a not in {w["addr"] for w in vips}]:
         del prev[a]
@@ -968,7 +1054,7 @@ def main():
                     **dict(zip(("n", "ret", "engelli"), vip_status(st["books"].get("gercek", {}), w["addr"], cfg,
                                                                    st.get("_vip_seed", {})))),
                     "canli": st["books"].get("gercek", {}).get("vip_karne", {}).get(w["addr"])}
-                   for rk, w in enumerate(vips, 1)] if cfg.get("vip_modu") else [],
+                   for rk, w in enumerate(vips, 1)] if cfg.get("kopya_modu") else [],
            "vip_new": st.get("vip_new", [])[-20:],
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"), "evre": c.get("evre"),
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}

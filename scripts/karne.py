@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""KOPYA KARNESİ (her gün): takip edilen her balinanın son 30 gündeki işlemlerini botun kurallarıyla kopyalasaydık?
+- sadece hacme göre ilk 100 coin; ilk 20 coinde pozisyon 1M$'a, diğerlerinde 100K$'a ulaştığı an giriş
+- 2 dakikadan kısa pozisyonlar sayılmaz (bot göremez), giriş/çıkış %0.2 kötü fiyat, 3x, stop
+Çıktı: vip_karne_baslangic.json  {adres: {n, ret, win}}  (ret = işlem başı marjine göre getirilerin toplamı)"""
+import json, sys, time
+sys.path.insert(0, "scripts")
+import vip_test as V
+
+V.SLIP = 0.002
+
+
+def main():
+    data = json.load(open(sys.argv[1]))
+    rank = data.get("coin_rank") or {}
+    now = int(time.time() * 1000); start = now - 30 * V.DAY
+    mids = {k: float(v) for k, v in V.post({"type": "allMids"}).items() if not k.startswith("@")}
+    per, cache_c = {}, {}
+    for w in data["whales"]:
+        a = w["addr"]
+        try:
+            f = V.all_fills(a, start)
+        except Exception as e:
+            print("!", a[:8], e); continue
+        res = []
+        for e in V.episodes(f, start):
+            c = e["coin"]
+            r = rank.get(c)
+            if not r or c not in mids:
+                continue
+            thr = 1_000_000 if r <= 20 else 100_000
+            k = next((j for j, (t, sz, px) in enumerate(e["pts"]) if abs(sz) * px >= thr), None)
+            if k is None:
+                continue
+            tend = e["pts"][-1][0] if e.get("closed") else now
+            if tend - e["pts"][k][0] < 2 * 60_000:
+                continue
+            if c not in cache_c:
+                cache_c[c] = V.candles(c, start - V.DAY, now); time.sleep(0.3)
+            ret, _, _ = V.sim_trade(e, k, cache_c[c], 3, mids[c], 0.15)
+            res.append(ret)
+        per[a] = {"n": len(res), "ret": round(sum(res), 4),
+                  "win": round(sum(1 for x in res if x > 0) / len(res), 2) if res else None}
+        print(f"{a[:10]} puan {w.get('puan')}: {len(res):3} işlem, toplam %{sum(res)*100:+7.1f}")
+        time.sleep(0.8)
+    json.dump(per, open("vip_karne_baslangic.json", "w"), indent=1)
+    print(f"\n{len(per)} balina, artıda {sum(1 for v in per.values() if v['n'] and v['ret'] >= 0)}, "
+          f"ekside {sum(1 for v in per.values() if v['ret'] < 0)}, işlemsiz {sum(1 for v in per.values() if not v['n'])}")
+
+
+if __name__ == "__main__":
+    main()
