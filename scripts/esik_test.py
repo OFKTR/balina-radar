@@ -121,8 +121,9 @@ def main():
                         "ret": ev["ret"], "why": ev["why"]})
         return out
 
-    def run(trs):
+    def run(trs, fixed=False):
         eq, peak, mdd, open_, n, w, halted = 100.0, 100.0, 0.0, [], 0, 0, False
+        monthly = {}
         eq_cut = None
         for tr in sorted(trs, key=lambda x: x["t"]):
             for o in sorted([o for o in open_ if o[0] <= tr["t"]]):
@@ -133,11 +134,12 @@ def main():
                 halted = True; break
             if len(open_) >= 6 or any(o[2] == tr["coin"] for o in open_) or sum(1 for o in open_ if o[3] == tr["side"]) >= 4:
                 continue
-            pnl = eq * MF * tr["ret"]
+            pnl = (100.0 if fixed else eq) * MF * tr["ret"]
             open_.append((tr["out"], pnl, tr["coin"], tr["side"])); n += 1; w += pnl > 0
         for o in sorted(open_):
             eq += o[1]; peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
         eq_cut = eq_cut or eq
+        run.last_mdd = mdd
         return eq, mdd, n, (w / n if n else 0), eq_cut, halted
 
     def line(name, trs):
@@ -152,7 +154,24 @@ def main():
         print("\n---- KALDIRAÇ KARŞILAŞTIRMASI (ilk20: 2 balina x 1M$ 2 saat, diğer: 100K$) ----"); print(hdr)
         for lv in [int(x) for x in os.environ["LEVS"].split(",")]:
             LEV = lv; cache.clear()
-            line(f"{lv}x kaldıraç", build(1_000_000, None, 2, 100_000))
+            trs = build(1_000_000, None, 2, 100_000)
+            for fixed in (False, True):
+                eq, mdd, n, wr, ec, halted = run(trs, fixed)
+                print(f"{lv}x, {'SABİT 100$ büyüklük' if fixed else 'bakiyeyle BÜYÜYEN':22} | 6 ay sonu {eq:7.2f}$ | işlem {n} | kazanan %{wr*100:.0f}"
+                      f" | düşüş %{mdd*100:.0f} | ilk 5 ay {(ec/100-1)*100:+.1f}% | son ay {(eq/ec-1)*100:+.1f}%")
+            # aylık seyir (büyüyen)
+            eq, open_, mon = 100.0, [], {}
+            for tr in sorted(trs, key=lambda x: x["t"]):
+                for o in sorted([o for o in open_ if o[0] <= tr["t"]]):
+                    eq += o[1]; open_.remove(o); mon[time.strftime("%Y-%m", time.gmtime(o[0] / 1000))] = eq
+                if len(open_) >= 6 or any(o[2] == tr["coin"] for o in open_) or sum(1 for o in open_ if o[3] == tr["side"]) >= 4:
+                    continue
+                open_.append((tr["out"], eq * MF * tr["ret"], tr["coin"], tr["side"]))
+            for o in sorted(open_):
+                eq += o[1]; mon[time.strftime("%Y-%m", time.gmtime(o[0] / 1000))] = eq
+            prev = 100.0
+            for m, v in sorted(mon.items()):
+                print(f"     {m}: {v:7.2f}$ ({(v/prev-1)*100:+.1f}%)"); prev = v
         return
     print("\n---- İLK 20 COİN kuralı (21-100 kapalı) ----"); print(hdr)
     for each, total, win in ((1_000_000, None, 2), (1_000_000, None, 6), (500_000, None, 2), (500_000, None, 6),
