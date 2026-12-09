@@ -1,0 +1,24 @@
+name: Açık emir/pozisyon kontrolü (salt okuma)
+on: workflow_dispatch
+jobs:
+  k:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          HL_ADDRESS: ${{ secrets.HL_ADDRESS }}
+        run: |
+          python3 - <<'P'
+          import json, os, urllib.request
+          a = os.environ["HL_ADDRESS"].strip()
+          def post(p):
+              r = urllib.request.Request("https://api.hyperliquid.xyz/info", data=json.dumps(p).encode(), headers={"Content-Type": "application/json"})
+              return json.loads(urllib.request.urlopen(r).read())
+          for dx in ("", "xyz"):
+              cs = post({"type": "clearinghouseState", "user": a, "dex": dx})
+              print(f"== borsa '{dx or 'ana'}': hesap {cs['marginSummary']}")
+              for ap in cs["assetPositions"]:
+                  p = ap["position"]
+                  print("  POZ", p["coin"], p["szi"], "giriş", p["entryPx"], "kaldıraç", p["leverage"], "tasfiye", p.get("liquidationPx"), "k/z", p["unrealizedPnl"])
+              for o in post({"type": "frontendOpenOrders", "user": a, "dex": dx}):
+                  print("  EMİR", o["coin"], o["side"], o["sz"], "tetik", o.get("triggerPx"), o.get("orderType"), "reduceOnly", o.get("reduceOnly"), "oid", o["oid"])
+          P
