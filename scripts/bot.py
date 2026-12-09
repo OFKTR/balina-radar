@@ -83,7 +83,8 @@ DEFAULTS = {
     "alt_min_usd": 100_000,          # 21-100. coinlerde en az
     "karne_min": 0,                  # balinanın 30 günlük kopya getirisi bundan düşükse kopyalama (0 = eksi olmasın)
     "canli_karne_min_islem": 3,      # canlıda en az bu kadar işlemden sonra kopyası zarardaysa da bırak
-    "guven_min": 45,                 # güvenilirlik puanı bundan düşükse girme (0-100)
+    "guven_min": 0,                  # güvenilirlik puanı bundan düşükse girme (0 = puan sadece bilgi; testte filtre işe yaramadı)
+    "guven_boyut": False,            # True: puana göre işlem büyüklüğü %60-100 (testte kapalıydı)
     "vip_kaldirac": 3,
     "vip_boyut": 0.73,               # tam güvende normal marjinin bu kadarı (güvene göre %60'ına kadar küçülür)
     "vip_gec_kalma": 2,              # fiyat balinanın girişinden bu kadar (%) kaçtıysa girme
@@ -738,7 +739,7 @@ def find_entries(book, coins, mids, cfg, st, t0):
             if score < cfg["guven_min"]:
                 skip(st, coin, f"güvenilirlik düşük ({score}/100)")
                 continue
-            boy = cfg["vip_boyut"] * (0.6 + 0.4 * min(1, max(0, (score - cfg["guven_min"]) / max(1, 90 - cfg["guven_min"]))))
+            boy = cfg["vip_boyut"] * ((0.6 + 0.4 * min(1, max(0, (score - 45) / 45))) if cfg.get("guven_boyut") else 1.0)
             if any(x[1] == coin for x in out):
                 out = [x for x in out if x[1] != coin]
             c = coins.get(coin) or {"coin": coin}

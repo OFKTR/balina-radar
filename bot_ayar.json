@@ -54,5 +54,6 @@
   "alt_min_usd": 100000,
   "karne_min": 0,
   "canli_karne_min_islem": 3,
-  "guven_min": 45
+  "guven_min": 0,
+  "guven_boyut": false
 }
