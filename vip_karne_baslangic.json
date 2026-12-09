@@ -1,242 +1,578 @@
 {
  "0xb0a55f13d22f66e6d495ac98113841b2326e9540": {
-  "n": 3,
-  "ret": 0.2429,
-  "win": 0.67
+  "kripto": {
+   "n": 3,
+   "ret": 0.4048,
+   "win": 0.67
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x1e5cf44f64a66dae56104ed91bf15f6147200ac1": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x2e3d94f0562703b25c83308a05046ddaf9a8dd14": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xeac842b2214cfece3f0d288293da19f408d91ede": {
-  "n": 3,
-  "ret": -0.0802,
-  "win": 0.67
+  "kripto": {
+   "n": 3,
+   "ret": -0.1336,
+   "win": 0.67
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x21eaaee21905a7b9fbbb093caba2ee27fc1e9352": {
-  "n": 2,
-  "ret": 0.2416,
-  "win": 0.5
+  "kripto": {
+   "n": 2,
+   "ret": 0.3631,
+   "win": 0.5
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xb7124430f4d51d93f038ac793faa46767403bc5c": {
-  "n": 7,
-  "ret": -0.0358,
-  "win": 0.43
+  "kripto": {
+   "n": 2,
+   "ret": 0.048,
+   "win": 0.5
+  },
+  "hisse": {
+   "n": 5,
+   "ret": -0.0739,
+   "win": 0.4
+  }
  },
  "0xed48b856556a69c7c40229c9c4c829b909257c9b": {
-  "n": 4,
-  "ret": -0.2506,
-  "win": 0.25
+  "kripto": {
+   "n": 1,
+   "ret": -0.256,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 3,
+   "ret": -0.1771,
+   "win": 0.33
+  }
  },
  "0x523852be2db1a76a0e088ecbff32e849544054e5": {
-  "n": 121,
-  "ret": -0.6281,
-  "win": 0.31
+  "kripto": {
+   "n": 25,
+   "ret": 0.376,
+   "win": 0.48
+  },
+  "hisse": {
+   "n": 96,
+   "ret": -1.4797,
+   "win": 0.26
+  }
  },
  "0x643430283b19fa5bd70a1138b495c2b43523cdd5": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x2fcb6898d5a0623de19c3691904927685014c4d8": {
-  "n": 3,
-  "ret": 0.5068,
-  "win": 1.0
+  "kripto": {
+   "n": 2,
+   "ret": 0.5722,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 1,
+   "ret": 0.3245,
+   "win": 1.0
+  }
  },
  "0x217a1b7f4f8cdd0dc8e2f734477683642646edaa": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x3e6805e8694bb2b717a828c1bfa32df5d6580cc9": {
-  "n": 2,
-  "ret": 0.302,
-  "win": 1.0
+  "kripto": {
+   "n": 2,
+   "ret": 0.5033,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xf4c08795a2ce0fb75f212b19f4d2dc59fc270ba7": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x71cfa5e263e866f7961091e01ebc5a2d11616c20": {
-  "n": 3,
-  "ret": -0.1656,
-  "win": 0.0
+  "kripto": {
+   "n": 3,
+   "ret": -0.276,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x30dbbc4fdc1fbb481e3fa7350bbbb68c17edba46": {
-  "n": 2,
-  "ret": -0.2497,
-  "win": 0.0
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 2,
+   "ret": -0.4161,
+   "win": 0.0
+  }
  },
  "0x5661a070eb13c7c55ac3210b2447d4bea426cbf5": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x33b7e8a405bfc66107726ed68019d4d10dcbf0af": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xab5e6f394951c28ab1873007e373202689cdbec3": {
-  "n": 8,
-  "ret": -0.1263,
-  "win": 0.12
+  "kripto": {
+   "n": 8,
+   "ret": -0.2104,
+   "win": 0.12
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x3895d155b005191686476a39580d43258a518e46": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x015354106478dda69c4aae3c0cf801290b738052": {
-  "n": 1,
-  "ret": -0.4157,
-  "win": 0.0
+  "kripto": {
+   "n": 1,
+   "ret": -0.5747,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x29754d7a9f9f344327158e2d01508efa415bd558": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x0fd6f65d35cf13ae51795036d0ae9af42f3cbcb4": {
-  "n": 3,
-  "ret": -0.041,
-  "win": 0.33
+  "kripto": {
+   "n": 2,
+   "ret": -0.0198,
+   "win": 0.5
+  },
+  "hisse": {
+   "n": 1,
+   "ret": -0.0347,
+   "win": 0.0
+  }
  },
  "0x3aacc9d745031ea9d4348242f227e35c8dfb434f": {
-  "n": 3,
-  "ret": 0.2175,
-  "win": 1.0
+  "kripto": {
+   "n": 3,
+   "ret": 0.3625,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x1116b5fcc070945062e8879841c29807db373d0d": {
-  "n": 31,
-  "ret": 0.4076,
-  "win": 0.45
+  "kripto": {
+   "n": 11,
+   "ret": 1.4047,
+   "win": 0.82
+  },
+  "hisse": {
+   "n": 20,
+   "ret": -0.6588,
+   "win": 0.35
+  }
  },
  "0x578897d11febe9c1866f96210efa1a96d375f20b": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xb9c13d8164b9b298f04e446b9156224d637e9102": {
-  "n": 1,
-  "ret": 0.3648,
-  "win": 1.0
+  "kripto": {
+   "n": 1,
+   "ret": 0.661,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xf97ad6704baec104d00b88e0c157e2b7b3a1ddd1": {
-  "n": 14,
-  "ret": -0.2894,
-  "win": 0.36
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 14,
+   "ret": -0.3471,
+   "win": 0.36
+  }
  },
  "0x56cd86d6ef24a3f51ce6992b7f1db751b0a0276a": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x5db22b067c3ec6a8435ec37555abeab44cd58a21": {
-  "n": 4,
-  "ret": 2.3854,
-  "win": 1.0
+  "kripto": {
+   "n": 2,
+   "ret": 3.3903,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 2,
+   "ret": 0.5703,
+   "win": 1.0
+  }
  },
  "0x2396bc99feedc162af809314257571bb7ff07a36": {
-  "n": 3,
-  "ret": 1.0311,
-  "win": 1.0
+  "kripto": {
+   "n": 3,
+   "ret": 1.6529,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xa1d4fc32f21d9d77a4c20a6ac4b748815912c07c": {
-  "n": 3,
-  "ret": 0.1154,
-  "win": 0.67
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 3,
+   "ret": 0.1924,
+   "win": 0.67
+  }
  },
  "0xda51323fe9800c8365646ad5c7ade0dd17fdc167": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x8ab117ae3af056395dc23cd79ba07bda3a95d9f3": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x69b05701f8175c276ecd0138387a197948e240bb": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xd10e2b1b66001bd4086d61e43e836ab9c168fd9a": {
-  "n": 3,
-  "ret": 0.151,
-  "win": 1.0
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 3,
+   "ret": 0.2517,
+   "win": 1.0
+  }
  },
  "0xe9ec1d90652e13521623fb048f1c77883c597859": {
-  "n": 8,
-  "ret": 0.6627,
-  "win": 0.62
+  "kripto": {
+   "n": 3,
+   "ret": 0.5514,
+   "win": 0.67
+  },
+  "hisse": {
+   "n": 4,
+   "ret": 0.8534,
+   "win": 0.75
+  }
  },
  "0xd6478c32d21262416a4b3b992016f8866e110a6b": {
-  "n": 2,
-  "ret": 0.3569,
-  "win": 1.0
+  "kripto": {
+   "n": 1,
+   "ret": 0.1024,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 1,
+   "ret": -0.5747,
+   "win": 0.0
+  }
  },
  "0x2312171890250347dbf1b082bdf7950504909e92": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x7dd6af227362f4115e060f39c00791ffcf4230d8": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xe0afe5de6831901db80d7ca9d17475f78b1a870c": {
-  "n": 5,
-  "ret": -0.0691,
-  "win": 0.2
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 4,
+   "ret": -0.0891,
+   "win": 0.25
+  }
  },
  "0xbc927e87d072dfac3693846a83fa6922cc6c5f2a": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xa76a2a877475af06d6d07e4d97b1aa3bdfb0780d": {
-  "n": 7,
-  "ret": 0.0145,
-  "win": 0.29
+  "kripto": {
+   "n": 7,
+   "ret": 0.0242,
+   "win": 0.29
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x112848ce8c0c1a445814903b0bd22ec148240adf": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0x999510ad3dd8c94a6659d6401d983137565283e3": {
-  "n": 3,
-  "ret": 1.5324,
-  "win": 0.67
+  "kripto": {
+   "n": 1,
+   "ret": -0.0733,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 2,
+   "ret": 2.6274,
+   "win": 1.0
+  }
  },
  "0xe7e25d4f0f0076b08459e343529c446fef04f958": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xbd1b3513bb0ce1529242cfb28926618809592362": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xbb29e0d7124f61a4af2f133407b2135854592a80": {
-  "n": 1,
-  "ret": 0.1231,
-  "win": 1.0
+  "kripto": {
+   "n": 1,
+   "ret": 0.194,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  },
  "0xf780adb6ca4a737d2a8def6dd445b0c0276d70e1": {
-  "n": 0,
-  "ret": 0,
-  "win": null
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  }
  }
 }
