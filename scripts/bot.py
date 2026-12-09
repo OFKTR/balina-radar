@@ -1135,6 +1135,7 @@ def main():
            "komut": {"bekleyen": [k for k in load_json(KOMUT_FILE, {}).get("kapat", []) if k.get("id") not in st.get("komut_done", [])],
                      "son": st.get("komut_log", [])[:10]},
            "vip_new": st.get("vip_new", [])[-20:],
+           "skips": {k: v for k, v in st.get("skips", {}).items() if t0 - v.get("t", 0) < 6 * 3600_000},
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"), "evre": c.get("evre"),
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}
                      for c in data["coins"] if c.get("fresh") or c.get("evre")]}
