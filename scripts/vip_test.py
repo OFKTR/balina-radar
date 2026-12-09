@@ -119,12 +119,12 @@ def candles(coin, start, end):
         return []
 
 
-def sim_trade(ep, k_entry, cs, lev, last_px):
+def sim_trade(ep, k_entry, cs, lev, last_px, mfrac=0.14):
     """Bir dönemi bizim kurallarla oynat. Getiri marjine göre (oran) ve kapanış zamanı döner."""
     s = ep["side"]
     t0, sz0, px0 = ep["pts"][k_entry]
     entry = px0 * (1 + SLIP * s)
-    notional_frac = 0.14 * lev                    # bakiyeye göre pozisyon büyüklüğü
+    notional_frac = mfrac * lev                    # bakiyeye göre pozisyon büyüklüğü
     d = min(0.06 / notional_frac, 0.75 / lev)     # stop mesafesi
     stop = entry * (1 - d * s)
     rem, realized, peak = 1.0, 0.0, abs(sz0)
@@ -159,7 +159,7 @@ def sim_trade(ep, k_entry, cs, lev, last_px):
     return realized * lev - 2 * FEE * lev, t_prev, "?"
 
 
-def run_portfolio(trades, start_eq=100.0, max_open=4):
+def run_portfolio(trades, start_eq=100.0, max_open=4, mfrac=0.14):
     """Kronolojik: girişte marjin bakiyenin %14'ü, kâr/zarar kapanışta bakiyeye eklenir."""
     evs = sorted(trades, key=lambda x: x["t_in"])
     eq, peak, mdd = start_eq, start_eq, 0.0
@@ -171,7 +171,7 @@ def run_portfolio(trades, start_eq=100.0, max_open=4):
             peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
         if len(open_) >= max_open or any(o[2] == tr["coin"] for o in open_):
             continue
-        margin = eq * 0.14
+        margin = eq * mfrac
         pnl = margin * tr["ret"]
         open_.append((tr["t_out"] if tr["t_out"] else 10 ** 15, pnl, tr["coin"]))
         taken.append(dict(tr, pnl=pnl))
@@ -226,6 +226,30 @@ def main():
                                "rank": e["rank"], "ret": ret, "why": why, "side": e["side"]})
             eq, mdd, taken = run_portfolio(trades)
             results[(thr, lev)] = (eq, mdd, trades, taken)
+
+    print("\n---- en fazla açık işlem karşılaştırması (balina açar açmaz, 3x) ----")
+    lim = {}
+    for mo, mf in ((4, 0.14), (6, 0.11), (8, 0.09), (10, 0.08)):
+        trs = []
+        for e in all_eps:
+            if e["coin"] not in mids:
+                continue
+            ret, t_out, why = sim_trade(e, 0, cache_c.get(e["coin"], []), 3, mids[e["coin"]], mf)
+            trs.append({"t_in": e["pts"][0][0], "t_out": t_out, "coin": e["coin"], "addr": e["addr"],
+                        "rank": e["rank"], "ret": ret, "why": why, "side": e["side"]})
+        eq, mdd, taken = run_portfolio(trs, max_open=mo, mfrac=mf)
+        lim[mo] = (round(eq, 2), round(mdd, 3), len(taken))
+        print(f"  en fazla {mo:2} işlem, işlem başı marjin %{mf*100:.0f}: yapılan {len(taken):4}  son {eq:7.2f}$  en büyük düşüş %{mdd*100:.0f}")
+        if mo == 4:
+            base_trs = trs
+    by0 = collections.defaultdict(list)
+    for t in base_trs:
+        by0[t["addr"]].append(t["ret"])
+    karne = {a: {"n": len(v), "ret": round(sum(v), 4)} for a, v in by0.items()}
+    print("\n---- balina balina (balina açar açmaz, 3x) ----")
+    for a, v in sorted(karne.items(), key=lambda x: -x[1]["ret"]):
+        print(f"  {a[:10]}  işlem {v['n']:3}  toplam marjin getirisi %{v['ret']*100:+7.1f}")
+    json.dump(karne, open("vip_karne_baslangic.json", "w"), indent=1)
 
     print("\n================ SONUÇLAR (100$ ile başlasaydık) ================")
     print("ciddiyet = balinanın pozisyonu hesabının en az yüzde kaçı olunca kopyalanır")

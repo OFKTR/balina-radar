@@ -14,3 +14,9 @@ jobs:
           git show origin/veri:data.json > data.json
       - name: Test
         run: python scripts/vip_test.py data.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vip-sonuc
+          path: |
+            vip_karne_baslangic.json
+            vip_sonuc.json
