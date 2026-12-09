@@ -9,7 +9,7 @@ jobs:
         with: {python-version: "3.12"}
       - run: |
           git fetch -q --depth 1 origin veri
-          for f in state.json son_data.json; do git show origin/veri:$f > $f 2>/dev/null || true; done
-          ls -la *.json
-          for i in 1 2 3; do s=$(date +%s.%N); python scripts/guncelle.py > out_$i.txt 2>&1; echo "TUR $i: $(echo "$(date +%s.%N) - $s" | bc) sn, çıkış $?"; tail -2 out_$i.txt | cut -c1-200; grep -iE "error|hata|Traceback" out_$i.txt | head -5; done
+          mkdir -p state; for f in state.json son_data.json; do git show origin/veri:$f > state/$f 2>/dev/null || true; done
+          ls -la state
+          for i in 1 2 3; do s=$(date +%s.%N); python scripts/guncelle.py > out_$i.txt 2>&1; echo "TUR $i: $(echo "$(date +%s.%N) - $s" | bc) sn, çıkış $?"; grep -E 'Tamam|robot' out_$i.txt | cut -c1-200; grep -iE "error|hata|Traceback" out_$i.txt | head -5; done
           python3 -c "import json;d=json.load(open('site/data.json')) if __import__('os').path.exists('site/data.json') else json.load(open('data.json'));print('balina',len(d['whales']),'hata',d['errors'][:5],'hisse poz',sum(1 for w in d['whales'] for p in w['pos'] if ':' in p['coin']))"
