@@ -146,6 +146,14 @@ def main():
               + ("  DURDU" if halted else ""))
 
     hdr = f"{'ayar':44} | 6 ay sonu | işlem      | kazan | düşüş | ilk 5 ay | son ay"
+    import os
+    if os.environ.get("LEVS"):
+        global LEV
+        print("\n---- KALDIRAÇ KARŞILAŞTIRMASI (ilk20: 2 balina x 1M$ 2 saat, diğer: 100K$) ----"); print(hdr)
+        for lv in [int(x) for x in os.environ["LEVS"].split(",")]:
+            LEV = lv; cache.clear()
+            line(f"{lv}x kaldıraç", build(1_000_000, None, 2, 100_000))
+        return
     print("\n---- İLK 20 COİN kuralı (21-100 kapalı) ----"); print(hdr)
     for each, total, win in ((1_000_000, None, 2), (1_000_000, None, 6), (500_000, None, 2), (500_000, None, 6),
                              (250_000, None, 2), (250_000, None, 6), (100_000, 1_000_000, 2), (100_000, 1_000_000, 6),
