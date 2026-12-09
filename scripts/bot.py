@@ -81,6 +81,9 @@ DEFAULTS = {
     "ust_min_balina": 2,             # ilk 20 coinde en az kaç balina
     "ust_pencere_saat": 2,           # ilk 20 coinde balinalar en fazla bu kadar saat arayla girmiş olmalı
     "alt_min_usd": 100_000,          # 21-100. coinlerde en az
+    "hisse_modu": True,              # trade[XYZ] hisse/emtia piyasaları (NVDA, SP500, GOLD...)
+    "hisse_siniri": 50,              # hacme göre ilk kaç hisse/emtia
+    "hisse_min_usd": 250_000,        # tek balina en az bu kadar yeni pozisyon açarsa
     "karne_min": 0,                  # balinanın 30 günlük kopya getirisi bundan düşükse kopyalama (0 = eksi olmasın)
     "canli_karne_min_islem": 3,      # canlıda en az bu kadar işlemden sonra kopyası zarardaysa da bırak
     "guven_min": 0,                  # güvenilirlik puanı bundan düşükse girme (0 = puan sadece bilgi; testte filtre işe yaramadı)
@@ -90,6 +93,7 @@ DEFAULTS = {
     "vip_gec_kalma": 2,              # fiyat balinanın girişinden bu kadar (%) kaçtıysa girme
     "vip_gecerlilik_dk": 30,         # yeni pozisyon görüldükten sonra en geç kaç dakika içinde girilir
 }
+STOCK_DEXS = ["xyz"]
 VIP_SEED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vip_karne_baslangic.json")
 FEE = 0.00045       # taker komisyonu
 SLIP = 0.0008       # sanal kayma
@@ -167,10 +171,16 @@ class Real:
         self.book, self.mids = book, mids
         self.addr = os.environ["HL_ADDRESS"].strip().lower()
         wallet = eth_account.Account.from_key(os.environ["HL_AGENT_KEY"].strip())
-        self.info = Info(constants.MAINNET_API_URL, skip_ws=True)
-        self.ex = Exchange(wallet, constants.MAINNET_API_URL, account_address=self.addr)
+        self.dexs = ["", *STOCK_DEXS]
+        self.info = Info(constants.MAINNET_API_URL, skip_ws=True, perp_dexs=self.dexs)
+        self.ex = Exchange(wallet, constants.MAINNET_API_URL, account_address=self.addr, perp_dexs=self.dexs)
         meta = self.info.meta()
         self.meta = {u["name"]: u for u in meta["universe"]}
+        for dx in STOCK_DEXS:
+            try:
+                self.meta.update({u["name"]: u for u in G.post_info({"type": "meta", "dex": dx})["universe"]})
+            except Exception as e:
+                print("hisse meta alınamadı", dx, e)
         self._state = None
         self._eq = None
         try:
@@ -181,8 +191,21 @@ class Real:
 
     # ---- yardımcılar
     def _st(self, fresh=False):
+        """Ana borsa + hisse alt borsaları birleşik: pozisyonlar tek listede, hesap değeri toplam."""
         if fresh or self._state is None:
-            self._state = self.info.user_state(self.addr)
+            st_ = self.info.user_state(self.addr)
+            aps = list(st_.get("assetPositions", []))
+            av = float(st_["marginSummary"]["accountValue"])
+            for dx in STOCK_DEXS:
+                try:
+                    x = self.info.user_state(self.addr, dx)
+                    aps += x.get("assetPositions", [])
+                    av += float(x["marginSummary"]["accountValue"])
+                except Exception as e:
+                    print("hisse hesabı okunamadı", dx, e)
+            st_ = dict(st_); st_["assetPositions"] = aps
+            st_["marginSummary"] = dict(st_["marginSummary"], accountValue=str(av))
+            self._state = st_
             self._eq = None
         return self._state
 
@@ -331,7 +354,10 @@ class Real:
 
     def open_trigger_oids(self):
         try:
-            return {o["oid"] for o in self.info.frontend_open_orders(self.addr)}
+            out = set()
+            for dx in self.dexs:
+                out |= {o["oid"] for o in self.info.frontend_open_orders(self.addr, dx)}
+            return out
         except Exception:
             return None
 
@@ -570,6 +596,8 @@ def usd_s(x):
 
 def coin_ok(e, cfg):
     """Coin ilk 100'de mi ve pozisyon o grubun eşiğini geçiyor mu."""
+    if e.get("srank"):
+        return cfg.get("hisse_modu", False) and e["srank"] <= cfg["hisse_siniri"] and e["usd"] >= cfg["hisse_min_usd"]
     r = e.get("crank")
     if not r or r > cfg["coin_siniri"]:
         return False
@@ -701,7 +729,7 @@ def find_entries(book, coins, mids, cfg, st, t0):
             last = es[-1]
             if t0 - last["t"] > cfg["vip_gecerlilik_dk"] * 60_000 or coin in book["positions"]:
                 continue
-            ust = last["crank"] <= cfg["ust_coin_sayisi"]
+            ust = bool(last.get("crank")) and last["crank"] <= cfg["ust_coin_sayisi"]
             if ust:
                 win = [e for e in es if last["t"] - e["t"] <= cfg["ust_pencere_saat"] * 3600_000]
                 addrs = []
@@ -747,7 +775,10 @@ def find_entries(book, coins, mids, cfg, st, t0):
             cand = {"side": side, "whales": len(use), "against": None, "addrs": [e["addr"] for e in use],
                     "usd": sum(e["usd"] for e in use), "avg_px": (sum(ent) / len(ent)) if ent else None,
                     "mode": mode, "boyut": round(boy, 3), "key": key, "first": es[0]["t"], "last_t": last["t"],
-                    "follow_only": True, "guven": score, "guven_parts": parts, "crank": last["crank"]}
+                    "follow_only": True, "guven": score, "guven_parts": parts, "crank": last.get("crank"),
+                    "srank": last.get("srank")}
+            if last.get("srank"):
+                cand["mode"] = "hisse"
             out.append((50 + score, coin, c, cand, px))
     out.sort(key=lambda x: -x[0])
     return out
@@ -878,7 +909,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 continue
             log(book, f"[{fr.get('mode')}] {coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
                       f"stop {pos['stop']:.6g} (%{d*100:.1f}) · "
-                      + (f"{fr['whales']} balina {usd_s(fr['usd'])} · coin #{fr.get('crank')} · güven {fr.get('guven')}" if is_vip else
+                      + (f"{fr['whales']} balina {usd_s(fr['usd'])} · {('hisse #' + str(fr.get('srank'))) if fr.get('srank') else ('coin #' + str(fr.get('crank')))} · güven {fr.get('guven')}" if is_vip else
                          f"{fr['whales']} balina {fr['usd']/1e6:.1f}M$ · skor {score}"))
     book["equity"] = be.equity()
     book["day_blocked"] = day_block
@@ -944,6 +975,11 @@ def main():
             del st["seen"][key]
     try:
         mids = {k: float(v) for k, v in G.post_info({"type": "allMids"}).items() if not k.startswith("@")}
+        for dx in STOCK_DEXS:
+            try:
+                mids.update({k: float(v) for k, v in G.post_info({"type": "allMids", "dex": dx}).items()})
+            except Exception as e:
+                print("bot: hisse fiyatları alınamadı", e)
     except Exception as e:
         print("bot: fiyatlar alınamadı", e)
         return
@@ -953,6 +989,7 @@ def main():
     # KOPYA: takip edilen bütün balinaların YENİ açtığı pozisyonlar (bir önceki tura göre)
     st["_vip_seed"] = load_json(VIP_SEED, {})
     rank = data.get("coin_rank") or {}
+    srank = data.get("stock_rank") or {}
     vips = sorted(data.get("whales", []), key=lambda w: -(w.get("puan") or 0))
     st["_wmap"] = {w["addr"]: {"puan": w.get("puan"), "av": w.get("av")} for w in vips}
     prev = st.setdefault("vip_prev", {})
@@ -969,15 +1006,17 @@ def main():
                 seen_now[c_] = s_                              # zaten biliyorduk (ya da ilk kez bakıyoruz)
                 continue
             cr = rank.get(c_)
-            thr = (cfg["ust_min_usd"] if cr and cr <= cfg["ust_coin_sayisi"] else cfg["alt_min_usd"])
+            sr = srank.get(c_) if ":" in c_ else None
+            thr = (cfg["hisse_min_usd"] if sr else
+                   cfg["ust_min_usd"] if cr and cr <= cfg["ust_coin_sayisi"] else cfg["alt_min_usd"])
             if p["usd"] < thr:
                 continue                                       # henüz küçük: büyüyünce yakalanır
             seen_now[c_] = s_
             if p.get("is_hedge") or (s_ == "SHORT" and (p.get("spot_hedge") or 0) >= 0.5 * p["usd"]):
                 continue                                       # hedge: yön tahmini değil
-            st["vip_new"].append({"t": t0, "addr": a, "rank": rk, "coin": c_, "side": s_, "crank": cr,
+            st["vip_new"].append({"t": t0, "addr": a, "rank": rk, "coin": c_, "side": s_, "crank": cr, "srank": sr,
                                   "usd": round(p["usd"]), "entry": p.get("entry")})
-            print(f"KOPYA: {a[:8]} yeni {c_} (#{cr}) {s_} {p['usd']/1e3:.0f}k$")
+            print(f"KOPYA: {a[:8]} yeni {c_} (#{cr or ('hisse '+str(sr))}) {s_} {p['usd']/1e3:.0f}k$")
         prev[a] = seen_now
     for a in [a for a in prev if a not in {w["addr"] for w in vips}]:
         del prev[a]
@@ -988,11 +1027,13 @@ def main():
             need.update(a for a in p.get("cohort", []) if a not in whale_pos)
     for a in list(need)[:15]:
         try:
-            d = G.post_info({"type": "clearinghouseState", "user": a})
+            aps_ = G.post_info({"type": "clearinghouseState", "user": a}).get("assetPositions", [])
+            for dx in STOCK_DEXS:
+                aps_ = aps_ + G.post_info({"type": "clearinghouseState", "user": a, "dex": dx}).get("assetPositions", [])
             whale_pos[a] = [{"coin": x["position"]["coin"],
                              "side": "LONG" if float(x["position"]["szi"]) > 0 else "SHORT",
                              "usd": abs(float(x["position"]["szi"])) * mids.get(x["position"]["coin"], 0)}
-                            for x in d.get("assetPositions", []) if float(x["position"]["szi"] or 0)]
+                            for x in aps_ if float(x["position"]["szi"] or 0)]
         except Exception:
             pass
 

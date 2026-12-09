@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """KOPYA KARNESİ (her gün): takip edilen her balinanın son 30 gündeki işlemlerini botun kurallarıyla kopyalasaydık?
-- sadece hacme göre ilk 100 coin; ilk 20 coinde pozisyon 1M$'a, diğerlerinde 100K$'a ulaştığı an giriş
+- hacme göre ilk 100 coin ve ilk 50 hisse/emtia; ilk 20 coinde 1M$, diğer coinlerde 100K$, hisselerde 250K$'a ulaştığı an giriş
 - 2 dakikadan kısa pozisyonlar sayılmaz (bot göremez), giriş/çıkış %0.2 kötü fiyat, 3x, stop
 Çıktı: vip_karne_baslangic.json  {adres: {n, ret, win}}  (ret = işlem başı marjine göre getirilerin toplamı)"""
 import json, sys, time
@@ -18,6 +18,10 @@ def main():
         print("data.json'da coin sıralaması yok, karne yazılmadı"); sys.exit(1)
     now = int(time.time() * 1000); start = now - 30 * V.DAY
     mids = {k: float(v) for k, v in V.post({"type": "allMids"}).items() if not k.startswith("@")}
+    srank = data.get("stock_rank") or {}
+    if srank:
+        V.ALLOW_DEX.add("xyz")
+        mids.update({k: float(v) for k, v in V.post({"type": "allMids", "dex": "xyz"}).items()})
     per, cache_c = {}, {}
     for w in data["whales"]:
         a = w["addr"]
@@ -29,9 +33,10 @@ def main():
         for e in V.episodes(f, start):
             c = e["coin"]
             r = rank.get(c)
-            if not r or c not in mids:
+            sr = srank.get(c)
+            if (not r and not sr) or c not in mids:
                 continue
-            thr = 1_000_000 if r <= 20 else 100_000
+            thr = 250_000 if sr else 1_000_000 if r <= 20 else 100_000
             k = next((j for j, (t, sz, px) in enumerate(e["pts"]) if abs(sz) * px >= thr), None)
             if k is None:
                 continue

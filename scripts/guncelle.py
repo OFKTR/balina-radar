@@ -28,6 +28,8 @@ CONFIG = {
     "WHALE_COUNT": 50,
     "MIN_PUAN": 45,                   # bu puanın altındaki balina listeye girmez (50 dolmasa bile)
     "COIN_RANK_COUNT": 100,           # bot için hacme göre ilk 100 coin sıralaması
+    "STOCK_DEXS": ["xyz"],            # hisse/emtia alt borsaları (trade[XYZ])
+    "STOCK_RANK_COUNT": 50,           # hacme göre ilk 50 hisse/emtia
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
@@ -239,6 +241,11 @@ def trade_record(addr):
     try:
         cs = post_info({"type": "clearinghouseState", "user": addr})
         aps = cs.get("assetPositions", [])
+        for dx in C["STOCK_DEXS"]:
+            try:
+                aps = aps + post_info({"type": "clearinghouseState", "user": addr, "dex": dx}).get("assetPositions", [])
+            except Exception:
+                pass
         n_pos = len(aps)
         open_loss = -sum(min(0.0, float(ap["position"].get("unrealizedPnl") or 0)) for ap in aps)
     except Exception:
@@ -653,6 +660,19 @@ def run():
     except Exception as e:
         errors.append(f"piyasa verisi: {e}")
     mids = {k: float(v) for k, v in post_info({"type": "allMids"}).items() if not k.startswith("@")}
+    stock_rank = {}
+    for dx in C["STOCK_DEXS"]:
+        try:
+            mids.update({k: float(v) for k, v in post_info({"type": "allMids", "dex": dx}).items()})
+            sc_ = st.setdefault("stock_meta", {})
+            if t0 - sc_.get("t", 0) > 600_000:
+                sm, sctx = post_info({"type": "metaAndAssetCtxs", "dex": dx})
+                sc_.update(t=t0, rows=[[u["name"], float(c.get("dayNtlVlm") or 0), u.get("maxLeverage")]
+                                       for u, c in zip(sm["universe"], sctx) if not u.get("isDelisted")])
+            rows = sorted(sc_.get("rows", []), key=lambda r: -r[1])[:C["STOCK_RANK_COUNT"]]
+            stock_rank.update({r[0]: i for i, r in enumerate(rows, len(stock_rank) + 1)})
+        except Exception as e:
+            errors.append(f"hisse fiyatları ({dx}): {e}")
 
     # 3) balinalar
     wout = []
@@ -664,8 +684,16 @@ def run():
             errors.append(f"{addr[:8]} pozisyon: {e}")
             continue
         av = float(d.get("marginSummary", {}).get("accountValue", 0) or 0)
+        aps_all = list(d.get("assetPositions", []))
+        for dx in C["STOCK_DEXS"]:
+            try:
+                dd = post_info({"type": "clearinghouseState", "user": addr, "dex": dx})
+                aps_all += dd.get("assetPositions", [])
+                av += float(dd.get("marginSummary", {}).get("accountValue", 0) or 0)
+            except Exception as e:
+                errors.append(f"{addr[:8]} hisse pozisyon: {e}")
         pos = []
-        for ap in d.get("assetPositions", []):
+        for ap in aps_all:
             p = ap.get("position", {})
             szi = float(p.get("szi") or 0)
             if not szi:
@@ -706,6 +734,18 @@ def run():
         for p in pos:
             p["spot_hedge"] = round(min(p["usd"], spot.get(p["coin"], 0))) if p["side"] == "SHORT" else 0
         av = av + spot_usdc                                   # birleşik hesapta USDC spot tarafında durur
+        # hisse/emtia pozisyonları: kendi aralarında hedge hesabı (kripto ile karıştırma)
+        spos = [p for p in pos if ":" in p["coin"]]
+        if spos:
+            sL = sum(p["usd"] for p in spos if p["side"] == "LONG"); sS = sum(p["usd"] for p in spos if p["side"] == "SHORT")
+            smaj = "LONG" if sL > sS else "SHORT" if sS > sL else None
+            for p in spos:
+                p["is_hedge"] = smaj is not None and p["side"] != smaj and min(sL, sS) / max(sL, sS) >= 0.3
+                p["hedge"], p["dir"] = (p["usd"], 0) if p["is_hedge"] else (0, p["usd"])
+                px_ = mids.get(p["coin"])
+                p["liq_dist"] = round(abs(p["liq"] / px_ - 1) * 100, 1) if p["liq"] and px_ else None
+        cpos = [p for p in pos if ":" not in p["coin"]]
+        all_pos, pos = pos, cpos
         L = sum(p["usd"] for p in pos if p["side"] == "LONG")
         S = sum(p["usd"] for p in pos if p["side"] == "SHORT")
         S_eff = sum(p["usd"] - p["spot_hedge"] for p in pos if p["side"] == "SHORT")
@@ -722,6 +762,7 @@ def run():
             p["is_hedge"] = p["side"] != major or p["spot_hedge"] >= p["usd"] * 0.5
             px = mids.get(p["coin"])
             p["liq_dist"] = round(abs(p["liq"] / px - 1) * 100, 1) if p["liq"] and px else None
+        pos = all_pos
         spot_h = sum(p["spot_hedge"] for p in pos)
         hr_show = max(hr, min(1.0, spot_h / max(S, 1)) if S else 0)
         htype = ("Pozisyon yok" if not pos else "Tam hedge" if hr_show >= 0.8 else
@@ -730,7 +771,7 @@ def run():
         snap = st.setdefault("snap", {})
         prev = snap.get(addr)
         cur = {}
-        for ap in d.get("assetPositions", []):
+        for ap in aps_all:
             pp_ = ap.get("position", {})
             if float(pp_.get("szi") or 0):
                 cur[pp_["coin"]] = float(pp_["szi"])
@@ -759,7 +800,7 @@ def run():
                 fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": int(since) + 1,
                                    "aggregateByTime": True})
                 if isinstance(fills, list) and fills:
-                    st["news"].extend(process_fills(w, rank, fills, major, None))
+                    st["news"].extend(process_fills(w, rank, [f for f in fills if ":" not in f.get("coin", "")], major, None))
                     st["last_fill"][addr] = max(f["time"] for f in fills)
                 elif not st["last_fill"].get(addr):
                     st["last_fill"][addr] = t0
@@ -785,6 +826,8 @@ def run():
     agg = {}
     for w in wout:
         for p in w["pos"]:
+            if ":" in p["coin"]:
+                continue                                         # hisse/emtia: coin tablosuna girmez
             wt = w.get("weight") or 1
             cs_ = (w.get("coin_stats") or {}).get(p["coin"])
             if cs_ and cs_[1] >= 5:                              # bu balina bu coinde nasıl?
@@ -989,6 +1032,7 @@ def run():
     dir_s = sum(p["dir"] for w in wout for p in w["pos"] if p["side"] == "SHORT")
     out = {
         "version": 3, "updated": t0, "errors": errors, "whale_count": len(wout),
+        "stock_rank": stock_rank,
         "coin_rank": {c: i for i, c in enumerate(sorted(mkt, key=lambda c: -(mkt[c].get("vol24") or 0))[:C["COIN_RANK_COUNT"]], 1)},
         "candidates": st.get("candidates"), "checked": st.get("checked"),
         "whales_updated": int(st.get("whales_updated", 0) * 1000),
