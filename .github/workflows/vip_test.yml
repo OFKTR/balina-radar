@@ -1,0 +1,16 @@
+name: VIP kopya testi (elle)
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Güncel balina listesini al
+        run: |
+          git fetch -q --depth 1 origin veri
+          git show origin/veri:data.json > data.json
+      - name: Test
+        run: python scripts/vip_test.py data.json
