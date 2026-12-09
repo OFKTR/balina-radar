@@ -27,6 +27,7 @@ LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 CONFIG = {
     "WHALE_COUNT": 50,
     "MIN_PUAN": 45,                   # bu puanın altındaki balina listeye girmez (50 dolmasa bile)
+    "SELECT_EVERY_SEC": 120,          # balina arama (ağır iş) en fazla bu sıklıkla; tur hızını düşürmesin
     "COIN_RANK_COUNT": 100,           # bot için hacme göre ilk 100 coin sıralaması
     "STOCK_DEXS": ["xyz"],            # hisse/emtia alt borsaları (trade[XYZ])
     "STOCK_RANK_COUNT": 50,           # hacme göre ilk 50 hisse/emtia
@@ -92,6 +93,18 @@ def post_info(payload, timeout=30):
             if attempt == 2:
                 raise
             time.sleep(2 + attempt * 3)
+
+
+def pmap(fn, items, workers=12):
+    """İstekleri paralel yap (sırayla yapmak bir turu ~60 sn'ye çıkarıyordu). Sonuç: {item: (ok, değer)}."""
+    from concurrent.futures import ThreadPoolExecutor
+    def one(x):
+        try:
+            return x, (True, fn(x))
+        except Exception as e:
+            return x, (False, e)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return dict(ex.map(one, items))
 
 
 def get_json(url, timeout=120):
@@ -314,29 +327,23 @@ def pick_whales(errors, st):
     tnow = now_ms()
     for k in [k for k, v in cache.items() if tnow - v.get("_t", 0) > 2 * ttl]:
         del cache[k]
-    fetched = 0
     complete = True
+    due = [c["addr"] for c in cands[:C["CANDIDATES_TO_CHECK"]]
+           if not (cache.get(c["addr"], {}).get("hist") and tnow - cache[c["addr"]].get("_th", 0) < ttl)]
+    if len(due) > C["PER_RUN_HISTORY"]:
+        complete = False
+    got = pmap(history_from_portfolio, due[:C["PER_RUN_HISTORY"]], workers=5)
+    for a, (ok, h) in got.items():
+        if ok:
+            cache.setdefault(a, {}).update({"hist": h, "_th": tnow, "_t": tnow})
+        else:
+            errors.append(f"geçmiş {a[:8]}: {h}")
     for c in cands[:C["CANDIDATES_TO_CHECK"]]:
         ce = cache.get(c["addr"], {})
-        if ce.get("hist") and tnow - ce.get("_th", 0) < ttl:
-            c.update(ce["hist"])
+        if ce.get("hist"):
+            c.update(ce["hist"])                         # taze ya da eski: varsa kullan
         else:
-            if fetched >= C["PER_RUN_HISTORY"]:
-                complete = False
-                if ce.get("hist"):
-                    c.update(ce["hist"])                 # eski ama var: şimdilik onu kullan
-                else:
-                    continue
-            else:
-                try:
-                    h = history_from_portfolio(c["addr"])
-                except Exception as e:
-                    errors.append(f"geçmiş {c['addr'][:8]}: {e}")
-                    continue
-                fetched += 1
-                cache.setdefault(c["addr"], {}).update({"hist": h, "_th": tnow, "_t": tnow})
-                c.update(h)
-                sleep(1.2)                               # API limiti
+            continue
         # kanıtlanmış: uzun süredir, ayların çoğunda kazanan, büyük düşüş yaşamayan
         c["proven"] = (c["age_days"] >= C["PROVEN_DAYS"] and c["months"] >= C["PROVEN_MONTHS"]
                        and (c["month_ratio"] or 0) >= C["PROVEN_MONTH_RATIO"] and c["dd_all"] < C["PROVEN_MAX_DD"])
@@ -357,24 +364,19 @@ def pick_whales(errors, st):
         checked.append(c)
     # işlem karnesi: en iyi adayların kapanmış işlemleri (ağır sorgu, sınırlı sayıda)
     pool = sorted([c for c in checked if not c["reject"]], key=lambda x: -x["skill"])
-    fetched_f = 0
+    due_f = [c["addr"] for c in pool[:C["FILL_CHECK_CANDIDATES"]]
+             if not (cache.get(c["addr"], {}).get("fills2") and tnow - cache[c["addr"]].get("_tf", 0) < ttl)]
+    if len(due_f) > C["PER_RUN_FILLS"]:
+        complete = False
+    for a, (ok, fr_) in pmap(trade_record, due_f[:C["PER_RUN_FILLS"]], workers=3).items():
+        if ok:
+            cache.setdefault(a, {"_t": tnow}).update({"fills2": fr_, "_tf": tnow})
+        else:
+            errors.append(f"karne {a[:8]}: {fr_}")
     for c in pool[:C["FILL_CHECK_CANDIDATES"]]:
         ce = cache.setdefault(c["addr"], {"_t": tnow})
-        if ce.get("fills2") and tnow - ce.get("_tf", 0) < ttl:
-            c.update(ce["fills2"]); continue
-        if fetched_f >= C["PER_RUN_FILLS"]:
-            complete = False
-            if ce.get("fills2"):
-                c.update(ce["fills2"])
-            continue
-        try:
-            fr_ = trade_record(c["addr"])
-            ce.update({"fills2": fr_, "_tf": tnow})
-            c.update(fr_)
-            fetched_f += 1
-        except Exception as e:
-            errors.append(f"karne {c['addr'][:8]}: {e}")
-        sleep(4)
+        if ce.get("fills2"):
+            c.update(ce["fills2"])
     for c in checked:
         for k, v in (("closes", 0), ("pf", None), ("win_rate", None), ("realized30", None), ("open_loss", 0),
                      ("hides_losses", False), ("n_pos", 0)):
@@ -617,8 +619,10 @@ def run():
     t0 = now_ms()
 
     # 1) balina listesi (istikrar kontrollü)
-    if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 10 or not st.get("sel_complete", True):
+    sel_due = time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
+        or st.get("sel_v") != 10 or not st.get("sel_complete", True)
+    if sel_due and (not st["whales"] or t0 - st.get("sel_last", 0) >= C["SELECT_EVERY_SEC"] * 1000):
+        st["sel_last"] = t0
         try:
             whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
             st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 10
@@ -674,26 +678,49 @@ def run():
         except Exception as e:
             errors.append(f"hisse fiyatları ({dx}): {e}")
 
-    # 3) balinalar
+    # 3) balinalar — bütün istekler önce PARALEL yapılır, sonra sonuçlar işlenir
+    jobs = []
+    for w in whales:
+        a = w["addr"]
+        jobs.append((a, "ana")); jobs += [(a, dx) for dx in C["STOCK_DEXS"]]
+        sc0 = st.setdefault("spot_cache", {}).get(a)
+        if not (sc0 and t0 - sc0["t"] < C["SPOT_EVERY_SEC"] * 1000):
+            jobs.append((a, "spot"))
+        if t0 - st.get("fills_run", {}).get(a, 0) >= C["FILLS_EVERY_SEC"] * 1000:
+            jobs.append((a, "fills"))
+
+    def fetch(job):
+        a, kind = job
+        if kind == "ana":
+            return post_info({"type": "clearinghouseState", "user": a})
+        if kind == "spot":
+            return post_info({"type": "spotClearinghouseState", "user": a})
+        if kind == "fills":
+            since_ = st["last_fill"].get(a) or (t0 - DAY)
+            return post_info({"type": "userFillsByTime", "user": a, "startTime": int(since_) + 1, "aggregateByTime": True})
+        return post_info({"type": "clearinghouseState", "user": a, "dex": kind})
+    pre = pmap(fetch, jobs, workers=12)
+    for (a, kind), (ok, v) in pre.items():
+        if ok and kind == "spot":
+            st["spot_cache"][a] = {"t": t0, "d": v}
+
     wout = []
     for rank, w in enumerate(whales, 1):
         addr = w["addr"]
-        try:
-            d = post_info({"type": "clearinghouseState", "user": addr})
-        except Exception as e:
-            errors.append(f"{addr[:8]} pozisyon: {e}")
+        ok, d = pre.get((addr, "ana"), (False, "yok"))
+        if not ok:
+            errors.append(f"{addr[:8]} pozisyon: {d}")
             continue
         av = float(d.get("marginSummary", {}).get("accountValue", 0) or 0)
         aps_all = list(d.get("assetPositions", []))
         for dx in C["STOCK_DEXS"]:
-            try:
-                dd = post_info({"type": "clearinghouseState", "user": addr, "dex": dx})
-                aps_all += dd.get("assetPositions", [])
-                av += float(dd.get("marginSummary", {}).get("accountValue", 0) or 0)
-            except Exception as e:
-                errors.append(f"{addr[:8]} hisse pozisyon: {e}")
+            ok, dd = pre.get((addr, dx), (False, "yok"))
+            if not ok:
+                errors.append(f"{addr[:8]} hisse pozisyon: {dd}")
                 aps_all = None
                 break
+            aps_all += dd.get("assetPositions", [])
+            av += float(dd.get("marginSummary", {}).get("accountValue", 0) or 0)
         if aps_all is None:
             continue
         pos = []
@@ -714,11 +741,10 @@ def run():
         spot, spot_usdc = {}, 0.0
         sc = st.setdefault("spot_cache", {}).get(addr)
         try:
-            if sc and t0 - sc["t"] < C["SPOT_EVERY_SEC"] * 1000:
+            if sc:
                 sd = sc["d"]
             else:
-                sd = post_info({"type": "spotClearinghouseState", "user": addr})
-                st["spot_cache"][addr] = {"t": t0, "d": sd}
+                raise RuntimeError("spot verisi alınamadı")
             for b in sd.get("balances", []):
                 nm, tot = b.get("coin", ""), float(b.get("total") or 0)
                 if nm in ("USDC", "USDT0", "USDH", "USDE") and tot > 0:
@@ -799,12 +825,12 @@ def run():
         for p in pos:
             p["since"] = (mine.get(p["coin"]) or [0, 0])[1]       # 0 = takibe başlamadan önce açılmış
         # ---- işlem geçmişi: sadece haberler için, birkaç dakikada bir
-        if t0 - st.get("fills_run", {}).get(addr, 0) >= C["FILLS_EVERY_SEC"] * 1000:
+        if (addr, "fills") in pre:
             st.setdefault("fills_run", {})[addr] = t0
-            since = st["last_fill"].get(addr) or (t0 - DAY)
             try:
-                fills = post_info({"type": "userFillsByTime", "user": addr, "startTime": int(since) + 1,
-                                   "aggregateByTime": True})
+                ok_f, fills = pre[(addr, "fills")]
+                if not ok_f:
+                    raise fills
                 if isinstance(fills, list) and fills:
                     st["news"].extend(process_fills(w, rank, [f for f in fills if ":" not in f.get("coin", "")], major, None))
                     st["last_fill"][addr] = max(f["time"] for f in fills)
@@ -825,7 +851,6 @@ def run():
                      "long_usd": L, "short_usd": S, "hedge_ratio": round(hr_show, 3), "major": major,
                      "hedge_type": htype, "net_pct": round((L - S) / (L + S) * 100, 1) if L + S else 0,
                      "exposure": round(sum(p["usd"] for p in pos) / av, 2) if av else 0})
-        sleep(0.03)
     st["flows"] = [f for f in st["flows"] if f[0] >= t0 - 2 * DAY]
 
     # 4) coin özeti
