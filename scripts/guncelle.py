@@ -25,7 +25,7 @@ INFO_URL = "https://api.hyperliquid.xyz/info"
 LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 
 CONFIG = {
-    "WHALE_COUNT": 20,
+    "WHALE_COUNT": 40,
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
@@ -605,10 +605,10 @@ def run():
 
     # 1) balina listesi (istikrar kontrollü)
     if time.time() - st.get("whales_updated", 0) > C["WHALE_REFRESH_HOURS"] * 3600 or not st["whales"] \
-            or st.get("sel_v") != 6 or not st.get("sel_complete", True):
+            or st.get("sel_v") != 7 or not st.get("sel_complete", True):
         try:
             whales, n, nchk, nbad, why, complete = pick_whales(errors, st)
-            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 6
+            st["sel_complete_prev"] = st.get("sel_complete") and st.get("sel_v") == 7
             st["sel_complete"] = complete
             if whales:
                 old = {w["addr"] for w in st["whales"]}
@@ -620,7 +620,7 @@ def run():
                 if {w["addr"] for w in whales} != old:
                     st["set_changed_t"] = t0   # balina listesi değişti: eski geçmişle kıyas yapılmaz
                 st["whales"], st["whales_updated"] = whales, time.time()
-                st["sel_v"] = 6
+                st["sel_v"] = 7
                 st["candidates"], st["checked"], st["rejected"], st["reject_why"] = n, nchk, nbad, why
         except Exception as e:
             errors.append(f"liderlik tablosu alınamadı: {e}")
