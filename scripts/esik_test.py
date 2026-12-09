@@ -98,7 +98,16 @@ def main():
                 cache[key] = {"e": e, "k": k, "t": e["pts"][k][0], "ret": ret, "out": to or now, "why": why}
         return cache[key]
 
-    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True):
+    def us_closed(t, mode):
+        """ABD borsası kapalı mı (UTC, yaklaşık: 14:30-21:00 açık, hafta içi)."""
+        g = time.gmtime(t / 1000); wd, hm = g.tm_wday, g.tm_hour + g.tm_min / 60
+        if mode == "haftasonu":            # cuma 20:00 → pazartesi 14:30
+            return (wd == 4 and hm >= 20) or wd in (5, 6) or (wd == 0 and hm < 14.5)
+        if mode == "kapali":               # borsa kapalı her an
+            return wd in (5, 6) or hm < 14.5 or hm >= 21
+        return False
+
+    def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None):
         out, solo = [], collections.defaultdict(list)
         evs = []
         for e in eps:
@@ -132,6 +141,8 @@ def main():
             else:
                 use = [e["addr"]]
             if not all(karne_ok(a, ev["t"]) for a in use):
+                continue
+            if s_saat and e["crank"] > 1000 and us_closed(ev["t"], s_saat):
                 continue
             out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"],
                         "ret": ev["ret"], "why": ev["why"]})
@@ -168,6 +179,22 @@ def main():
     if HISSE:
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
+        line("SADECE KRİPTO", build(1_000_000, None, 2, 100_000))
+        line("kripto + hisse 250K (şu anki bot)", build(1_000_000, None, 2, 100_000, 250_000))
+        line("  + hafta sonu yeni hisse yok", build(1_000_000, None, 2, 100_000, 250_000, s_saat="haftasonu"))
+        line("  + borsa kapalıyken yeni hisse yok", build(1_000_000, None, 2, 100_000, 250_000, s_saat="kapali"))
+        line("sadece hisse 250K", build(None, None, 2, None, 250_000, crypto=False))
+        line("sadece hisse 250K, hafta sonu yok", build(None, None, 2, None, 250_000, crypto=False, s_saat="haftasonu"))
+        line("sadece hisse 250K, borsa kapalıyken yok", build(None, None, 2, None, 250_000, crypto=False, s_saat="kapali"))
+        # hisse işlemlerinin açılış zamanına göre ortalaması
+        allx = build(None, None, 2, None, 250_000, crypto=False)
+        for md, nm_ in (("acik", "borsa açıkken açılan"), ("haftasonu", "hafta sonu açılan"), ("gece", "hafta içi gece açılan")):
+            xs = [t["ret"] for t in allx if (md == "haftasonu" and us_closed(t["t"], "haftasonu")) or
+                  (md == "acik" and not us_closed(t["t"], "kapali")) or
+                  (md == "gece" and us_closed(t["t"], "kapali") and not us_closed(t["t"], "haftasonu"))]
+            if xs:
+                print(f"   {nm_:26}: {len(xs):3} işlem, kazanan %{100*sum(1 for x in xs if x>0)/len(xs):.0f}, ortalama marjin getirisi %{sum(xs)/len(xs)*100:+.1f}, stop {sum(1 for t in allx if t['why']=='stop')}")
+        return
         line("SADECE KRİPTO (şu anki bot)", build(1_000_000, None, 2, 100_000))
         for st_, two in ((100_000, False), (250_000, False), (500_000, False), (1_000_000, False), (250_000, True), (500_000, True)):
             line(f"sadece hisse: {'2 balina' if two else 'tek balina'} {st_/1e3:.0f}K", build(None, None, 2, None, st_, two, crypto=False))
