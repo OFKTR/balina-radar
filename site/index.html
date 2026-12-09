@@ -496,6 +496,27 @@ function rWhales(){
   ${w.pos.length?`<div class="thin"><i class="l" style="width:${w.long_usd/t*100}%"></i><i class="s" style="width:${w.short_usd/t*100}%"></i></div>`+w.pos.map(p=>`<div class="row">${av(p.coin,1)}<span class="am">${esc(cn(p.coin))}${p.is_hedge?'<span class="tag">hedge</span>':""}</span><span class="sd ${p.side=="LONG"?"g":"r"}">${p.side}</span><span class="pn num" style="width:62px">${usd(p.usd)}</span><span class="lv">${p.lev||"-"}x</span><span class="pn num ${p.upnl>=0?"g":"r"}">${spnl(p.upnl)}</span></div>`).join(""):`<div class="m" style="font-size:13px">Şu an açık pozisyonu yok</div>`}</div>`}).join("")}
 
 
+
+/* ================= CANLI BAĞLANTI (doğrudan Hyperliquid) ================= */
+// Fiyatlar: WebSocket ile anlık. Hesap: adres bu cihazda kayıtlıysa 5 sn'de bir doğrudan borsadan.
+let WS=null,wsOK=false,LA=null,laT=0,rq=0;
+const HL="https://api.hyperliquid.xyz/info";
+const hlPost=b=>fetch(HL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json());
+function adres(){try{return localStorage.getItem("hlAdres")||""}catch(e){return ""}}
+function adresKaydet(){const v=($("#adr")?.value||"").trim().toLowerCase();if(!/^0x[0-9a-f]{40}$/.test(v)){alert("Adres 0x ile başlayan 42 karakter olmalı.");return}
+ try{localStorage.setItem("hlAdres",v)}catch(e){}canliHesap();render()}
+function adresSil(){try{localStorage.removeItem("hlAdres")}catch(e){}LA=null;render()}
+async function canliHesap(){const a=adres();if(!a||document.hidden)return;
+ try{const [m,x,sp]=await Promise.all([hlPost({type:"clearinghouseState",user:a}),hlPost({type:"clearinghouseState",user:a,dex:"xyz"}),hlPost({type:"spotClearinghouseState",user:a})]);
+  const pos={};for(const ap of [...(m.assetPositions||[]),...(x.assetPositions||[])]){const p=ap.position;if(+p.szi)pos[p.coin]={upnl:+p.unrealizedPnl,szi:+p.szi,entry:+p.entryPx,liq:p.liquidationPx?+p.liquidationPx:null,margin:+p.marginUsed}}
+  const usdc=(sp.balances||[]).filter(b=>b.coin=="USDC").reduce((s,b)=>s+ +b.total,0);
+  LA={t:Date.now(),pos,eq:usdc};laT=Date.now();soonRender()}catch(e){}}
+function soonRender(){if(rq)return;rq=setTimeout(()=>{rq=0;if(["bot","coin","stock"].includes(tab))render()},1500)}
+function wsBaslat(){try{WS=new WebSocket("wss://api.hyperliquid.xyz/ws");
+ WS.onopen=()=>{wsOK=true;for(const sub of [{type:"allMids"},{type:"allMids",dex:"xyz"}])WS.send(JSON.stringify({method:"subscribe",subscription:sub}))};
+ WS.onmessage=ev=>{try{const m=JSON.parse(ev.data);if(m.channel=="allMids"){const mids=m.data.mids||{};for(const k in mids)live[k]=+mids[k];soonRender()}}catch(e){}};
+ WS.onclose=()=>{wsOK=false;setTimeout(wsBaslat,4000)};WS.onerror=()=>{try{WS.close()}catch(e){}}}catch(e){}}
+
 /* ================= YENİ DÜZEN ================= */
 const isS=c=>(c||"").includes(":");
 const nm=c=>(c||"").replace(/^[a-z]+:/,"");
@@ -505,6 +526,7 @@ const hlURL=c=>`https://app.hyperliquid.xyz/trade/${encodeURIComponent(c)}`;
 const money=(x,d=2)=>(x>=0?"+":"−")+"$"+Math.abs(x||0).toFixed(d);
 
 function posCard(p){
+ const lp=LA&&LA.pos[p.coin];if(lp){p={...p,upnl:lp.upnl}}
  const L=p.side=="LONG",now=live[p.coin]||p.px,mg=p.margin||(p.usd/(p.lev||1)),pp=mg?p.upnl/mg*100:0;
  // ray: stop — giriş — şimdi (stopa ne kadar yakın?)
  const lo=Math.min(p.stop,p.entry,now),hi=Math.max(p.stop,p.entry,now)*1.0001,pos=v=>((v-lo)/(hi-lo||1)*100).toFixed(1);
@@ -523,12 +545,14 @@ function rBot2(){
  const b=(BOT.books||{}).gercek||(BOT.books||{}).sanal||{},cfg=BOT.cfg||{};
  const stt={kapali:["N","Kapalı"],aktif:["L","Gerçek para · aktif"],bagli_bekliyor:["Y","Bağlı · kapalı"],anahtar_yok:["Y","Anahtar yok"],hata:["S","Hata"],hepsini_kapat:["S","Acil kapat"]}[BOT.real_status]||["N",BOT.real_status];
  const ps=b.positions||[],mx=cfg.max_pozisyon||6;
+ const canli=LA&&Date.now()-LA.t<30e3,eqv=canli?LA.eq:(b.equity??0),pnlv=canli&&b.start?eqv-b.start:b.pnl,pctv=canli&&b.start?(eqv/b.start-1)*100:b.pnl_pct;
  const day=b.day_pnl!=null?b.day_pnl:null;
  let h=`<div class="card hero" style="--glow:${(b.pnl||0)>=0?"#3ee6b822":"#ff7b6b22"}"><div class="ttl"><span>Bakiye</span><span class="pill ${stt[0]}" style="margin:0">${stt[1]}</span></div>
- <div class="bal" style="margin-top:8px"><div><div class="big num">$${(b.equity??0).toFixed(2)}</div><div class="chg num ${(b.pnl||0)>=0?"g":"r"}">${money(b.pnl)} · ${pct(b.pnl_pct,1)} başlangıçtan beri</div></div>
+ <div class="bal" style="margin-top:8px"><div><div class="big num">$${eqv.toFixed(2)}</div><div class="chg num ${(pnlv||0)>=0?"g":"r"}">${money(pnlv)} · ${pct(pctv,1)} başlangıçtan beri</div></div>
  <div style="text-align:right;font-size:12px;color:var(--mut)">${b.trades||0} işlem kapandı<br>kazanma ${b.win_rate!=null?"%"+b.win_rate:"–"}</div></div>
  <div class="slots">${Array.from({length:mx},(_,i)=>`<i class="${i<ps.length?"on"+(isS(ps[i].coin)?" hs":""):""}"></i>`).join("")}</div>
- <div class="slotl"><span>${ps.length}/${mx} işlem açık</span><span>güncellendi ${ago(BOT.updated)}</span></div>
+ <div class="slotl"><span>${ps.length}/${mx} işlem açık</span><span>${canli?'<span class="g">● canlı</span> · borsadan anlık':"bot verisi "+ago(BOT.updated)}</span></div>
+ ${adres()?"":`<div class="ent" style="margin-top:12px">Bakiye ve kâr/zararı <b>anlık</b> görmek için Hyperliquid cüzdan adresini bir kez gir. Adres sadece bu cihazda saklanır, kimseyle paylaşılmaz.</div><div style="display:flex;gap:8px;margin-top:8px"><input id="adr" placeholder="0x..." autocomplete="off" style="flex:1;min-width:0;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:13px;padding:8px 10px"><button class="btn" style="flex:0 0 auto" onclick="adresKaydet()">Kaydet</button></div>`}
  ${(BOT.errors||[]).map(e=>`<div class="warn">⚠️ <span>${esc(e)}</span></div>`).join("")}
  ${b.halted?`<div class="warn">⛔ <span>${esc(b.halt_reason)}. Bot durdu; bot_ayar.json'da bir şey değiştirince yeniden başlar.</span></div>`:""}${b.day_blocked?`<div class="warn">⏸ <span>Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.</span></div>`:""}</div>`;
  const kb=(BOT.komut||{}).bekleyen||[];
@@ -549,7 +573,7 @@ function rBot2(){
  <b>Ne zaman girer?</b><br>• İlk ${cfg.ust_coin_sayisi||20} kripto: ${cfg.ust_pencere_saat||2} saat içinde ${cfg.ust_min_balina||2} balina, her biri ${usd(cfg.ust_min_usd||1e6)}+<br>• ${(cfg.ust_coin_sayisi||20)+1}–${cfg.coin_siniri||100}. kripto: tek balina ${usd(cfg.alt_min_usd||1e5)}+<br>${cfg.hisse_modu?`• İlk ${cfg.hisse_siniri||50} hisse/emtia: tek balina ${usd(cfg.hisse_min_usd||25e4)}+${cfg.hisse_haftasonu?" (cuma 23:00 – pazartesi 17:30 arası yeni hisse işlemi yok)":""}<br>`:""}• Balinanın o alandaki (kripto/hisse) kopya karnesi eksideyse girmez · hedge'leri kopyalamaz · fiyat %${cfg.vip_gec_kalma}'den fazla kaçtıysa ya da ${cfg.vip_gecerlilik_dk} dk geçtiyse girmez
  <br><br><b>Büyüklük ve risk</b><br>• ${cfg.vip_kaldirac}x izole · işlem başı bakiyenin ~%${((cfg.marjin_yuzde||15)*(cfg.vip_boyut||.73)).toFixed(0)}'i marjin · en fazla ${mx} işlem, aynı yönde ${cfg.max_ayni_yon}<br>• Stop borsada: işlem başı en fazla %${cfg.islem_max_kayip_yuzde} kayıp · günlük %${cfg.gunluk_max_kayip_yuzde} · zirveden %${cfg.toplam_max_dusus_yuzde} düşüşte her şey kapanır
  <br><br><b>Çıkış</b><br>• Balina azalttıkça azaltır, kapatınca kapatır · stop
- <br><br><a style="color:var(--b)" href="https://github.com/${OWNER}/${REPO}/edit/main/bot_ayar.json" target="_blank" rel="noopener">Ayarları GitHub'da değiştir ↗</a></div></details>`;
+ <br><br><a style="color:var(--b)" href="https://github.com/${OWNER}/${REPO}/edit/main/bot_ayar.json" target="_blank" rel="noopener">Ayarları GitHub'da değiştir ↗</a>${adres()?` · <a style="color:var(--mut)" href="#" onclick="adresSil();return false">bu cihazdaki adresi sil</a>`:""}</div></details>`;
  return h}
 
 function rKripto(){
@@ -616,16 +640,19 @@ function rHelp(){return `<div class="card help">
 function render(anim){
  if(!D)return;
  const age=Date.now()-D.updated;
- $("#live").innerHTML=D.updated?`<span class="pulse ${age>10*60e3?"old":""}"></span>${ago(D.updated)}`:"veri yok";
+ $("#live").innerHTML=D.updated?`<span class="pulse ${age>5*60e3?"old":""}"></span>${wsOK?"canlı · ":""}${ago(D.updated)}`:"veri yok";
  $("#sub").textContent=D.updated?`${D.whale_count} balina · ${clock(D.updated)} güncellendi`:"Hyperliquid balinaları";
  let h="";
  if(D.updated&&age>15*60e3&&tab!="help")h+=`<div class="err">⏳ Veri ${ago(D.updated)} güncellendi. Normalde her dakika yenilenir, birazdan gelmesi lazım.</div>`;
  if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
  else h+=({sig:rKripto,bot:rBot2,coin:rKripto,stock:rStock,hedge:rHedge,news:rNews,whale:rWhales2,help:rHelp}[tab]||rBot2)();
- const m=$("#main");m.innerHTML=h;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
+ const m=$("#main"),acik=new Set([...m.querySelectorAll("details[open] summary")].map(x=>x.firstChild?.textContent));
+ const odak=document.activeElement&&document.activeElement.id=="adr"?$("#adr").value:null;
+ if(odak!==null)return;                                   // adres yazılırken sayfayı yenileme
+ m.innerHTML=h;for(const d of m.querySelectorAll("details"))if(acik.has(d.querySelector("summary")?.firstChild?.textContent))d.open=true;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
 
-// Veri "veri" dalından okunur (5 dakikada bir güncellenir). Olmazsa sitedeki kopya denenir.
+// Veri "veri" dalından okunur (bot ~30 sn'de bir yazar; site 15 sn'de bir bakar). Olmazsa sitedeki kopya denenir.
 const OWNER=location.hostname.split(".")[0],REPO=location.pathname.split("/").filter(Boolean)[0]||"balina-radar";
 const SRC=[`https://raw.githubusercontent.com/${OWNER}/${REPO}/veri/data.json`,"data.json"];
 let BOT=null;
@@ -636,8 +663,9 @@ async function load(){loadBot();
  if(!D)$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}
 async function livePrices(){try{const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids"}'});const j=await r.json();for(const k in j)live[k]=+j[k];
  try{const r2=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids","dex":"xyz"}'});const j2=await r2.json();for(const k in j2)live[k]=+j2[k]}catch(e){}if(tab=="coin"||tab=="bot"||tab=="stock")render()}catch(e){}}
-tabs();load().then(livePrices);
-setInterval(load,30e3);setInterval(livePrices,30e3);setInterval(()=>D&&render(),60e3);
+tabs();load().then(livePrices);wsBaslat();canliHesap();
+setInterval(load,15e3);setInterval(()=>{if(!wsOK)livePrices()},20e3);setInterval(canliHesap,5e3);setInterval(()=>D&&render(),60e3);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){load();canliHesap()}});
 </script>
 </body>
 </html>

@@ -71,7 +71,7 @@ jobs:
             python scripts/bot.py || echo "bot hatası"
             bash scripts/yayinla.sh || echo "yayın hatası"
             took=$(( $(date +%s) - start ))
-            wait=$(( 60 - took )); [ "$wait" -lt 5 ] && wait=5
+            wait=$(( 30 - took )); [ "$wait" -lt 3 ] && wait=3
             sleep "$wait"
           done
 
