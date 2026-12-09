@@ -1005,6 +1005,9 @@ def main():
             if first_look or old.get(c_) == s_:
                 seen_now[c_] = s_                              # zaten biliyorduk (ya da ilk kez bakıyoruz)
                 continue
+            if "since" in p and (not p["since"] or t0 - p["since"] > cfg["vip_gecerlilik_dk"] * 60_000):
+                seen_now[c_] = s_                              # eski pozisyon (yeni açılmamış): kopyalama
+                continue
             cr = rank.get(c_)
             sr = srank.get(c_) if ":" in c_ else None
             thr = (cfg["hisse_min_usd"] if sr else

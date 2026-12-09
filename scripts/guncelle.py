@@ -692,6 +692,10 @@ def run():
                 av += float(dd.get("marginSummary", {}).get("accountValue", 0) or 0)
             except Exception as e:
                 errors.append(f"{addr[:8]} hisse pozisyon: {e}")
+                aps_all = None
+                break
+        if aps_all is None:
+            continue
         pos = []
         for ap in aps_all:
             p = ap.get("position", {})
@@ -792,6 +796,8 @@ def run():
                 mine[coin] = [dnow, t0 if (known and prev is not None) else 0]
         for coin in [c_ for c_ in mine if c_ not in cur]:
             del mine[coin]
+        for p in pos:
+            p["since"] = (mine.get(p["coin"]) or [0, 0])[1]       # 0 = takibe başlamadan önce açılmış
         # ---- işlem geçmişi: sadece haberler için, birkaç dakikada bir
         if t0 - st.get("fills_run", {}).get(addr, 0) >= C["FILLS_EVERY_SEC"] * 1000:
             st.setdefault("fills_run", {})[addr] = t0
