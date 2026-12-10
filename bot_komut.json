@@ -53,6 +53,14 @@
    "side": "LONG",
    "marjin": 10.0,
    "lev": 10
+  },
+  {
+   "id": 9,
+   "t": 1796913862296,
+   "coin": "FIGHT",
+   "side": "LONG",
+   "marjin": 10.0,
+   "lev": 10
   }
  ]
 }
