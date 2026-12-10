@@ -91,7 +91,12 @@ DEFAULTS = {
     "guven_boyut": False,            # True: puana göre işlem büyüklüğü %60-100 (testte kapalıydı)
     "vip_kaldirac": 3,
     "inanc_boyut": True,             # balina hesabının <%5'i: 0.6x, %5-20: 1x, >%20: 1.4x (testte 261$ → 295$)
-    "coin_karnesi": True,            # balina bir coinde (60 gün, en az 2 kopya) zarar ettiriyorsa o coinde kopyalama
+    "coin_karnesi": True,
+    "inanc_kucuk": 0.5,              # balina hesabının <%5'ini koyduysa
+    "inanc_buyuk": 1.6,              # balina hesabının >%20'sini koyduysa
+    "ters_balina_orani": 1.0,        # takip edilen başka balinalar ters yönde en az bu kat büyüklükteyse girme (0 = kapalı)
+    "buyuk_kripto_usd": 10_000_000,  # tek balina bir kriptoda 10 dk içinde bu kadar açarsa (ilk 20 coin dahil) tek başına yeter
+    "buyuk_hisse_usd": 5_000_000,            # balina bir coinde (60 gün, en az 2 kopya) zarar ettiriyorsa o coinde kopyalama
     "vip_boyut": 0.73,               # tam güvende normal marjinin bu kadarı (güvene göre %60'ına kadar küçülür)
     "vip_gec_kalma": 2,              # fiyat balinanın girişinden bu kadar (%) kaçtıysa girme
     "vip_gecerlilik_dk": 30,         # yeni pozisyon görüldükten sonra en geç kaç dakika içinde girilir
@@ -755,7 +760,11 @@ def find_entries(book, coins, mids, cfg, st, t0):
                 for e in win:
                     if e["addr"] not in addrs:
                         addrs.append(e["addr"])
-                if len(addrs) < cfg["ust_min_balina"]:
+                big1 = last["usd"] >= cfg.get("buyuk_kripto_usd", 1e18) and last.get("hizli")
+                if len(addrs) < cfg["ust_min_balina"] and big1:
+                    addrs = [last["addr"]]
+                    win = [last]
+                elif len(addrs) < cfg["ust_min_balina"]:
                     if len(addrs) == 1:
                         skip(st, coin, f"ilk 20 coin: 1 balina girdi ({usd_s(last['usd'])}), ikinci balina bekleniyor")
                     continue
@@ -779,6 +788,13 @@ def find_entries(book, coins, mids, cfg, st, t0):
                 continue
             if t0 - book.setdefault("cooldown", {}).get(coin, 0) < cfg.get("stop_sonrasi_bekle_saat", 6) * 3600_000:
                 continue
+            tb = cfg.get("ters_balina_orani", 0)
+            if tb:
+                ua = {e["addr"] for e in use}
+                ters = sum(u for a, sd, u in st.get("_coinpos", {}).get(coin, []) if a not in ua and sd != side)
+                if ters >= tb * max(e["usd"] for e in use):
+                    skip(st, coin, f"takip edilen başka balinalar ters yönde {usd_s(ters)} pozisyonda, girilmedi")
+                    continue
             if cfg.get("coin_karnesi", True):
                 kotu = [e["addr"] for e in use
                         if ((seed.get(e["addr"]) or {}).get("coin") or {}).get(coin, {}).get("n", 0) >= 2
@@ -806,7 +822,7 @@ def find_entries(book, coins, mids, cfg, st, t0):
                 oranlar = [e["usd"] / wmap[e["addr"]]["av"] for e in use if (wmap.get(e["addr"]) or {}).get("av")]
                 if oranlar:
                     oran = max(oranlar)
-                    inanc = 0.6 if oran < 0.05 else 1.0 if oran < 0.2 else 1.4
+                    inanc = cfg.get("inanc_kucuk", 0.6) if oran < 0.05 else 1.0 if oran < 0.2 else cfg.get("inanc_buyuk", 1.4)
             boy *= inanc
             if any(x[1] == coin for x in out):
                 out = [x for x in out if x[1] != coin]
@@ -1101,6 +1117,11 @@ def main():
     prev = st.setdefault("vip_prev", {})
     keep_ms = max(3600_000, int(cfg.get("ust_pencere_saat", 2) * 3600_000) + 1800_000)
     st["vip_new"] = [e for e in st.get("vip_new", []) if t0 - e["t"] < keep_ms]
+    cp = {}
+    for w in vips:
+        for p in w["pos"]:
+            cp.setdefault(p["coin"], []).append((w["addr"], p["side"], p["usd"]))
+    st["_coinpos"] = cp
     for rk, w in enumerate(vips, 1):
         a = w["addr"]
         first_look = a not in prev
@@ -1123,7 +1144,8 @@ def main():
             seen_now[c_] = s_
             if p.get("is_hedge") or (s_ == "SHORT" and (p.get("spot_hedge") or 0) >= 0.5 * p["usd"]):
                 continue                                       # hedge: yön tahmini değil
-            st["vip_new"].append({"t": t0, "addr": a, "rank": rk, "coin": c_, "side": s_, "crank": cr, "srank": sr,
+            hizli = bool(p.get("since")) and t0 - p["since"] <= 10 * 60_000
+            st["vip_new"].append({"t": t0, "addr": a, "rank": rk, "coin": c_, "side": s_, "crank": cr, "srank": sr, "hizli": hizli,
                                   "usd": round(p["usd"]), "entry": p.get("entry")})
             print(f"KOPYA: {a[:8]} yeni {c_} (#{cr or ('hisse '+str(sr))}) {s_} {p['usd']/1e3:.0f}k$")
         prev[a] = seen_now

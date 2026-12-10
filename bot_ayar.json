@@ -61,5 +61,10 @@
   "hisse_min_usd": 250000,
   "hisse_haftasonu": true,
   "inanc_boyut": true,
-  "coin_karnesi": true
+  "coin_karnesi": true,
+  "inanc_kucuk": 0.5,
+  "inanc_buyuk": 1.6,
+  "ters_balina_orani": 1.0,
+  "buyuk_kripto_usd": 10000000,
+  "buyuk_hisse_usd": 5000000
 }
