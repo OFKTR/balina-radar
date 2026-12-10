@@ -66,6 +66,14 @@
    "side": "LONG",
    "marjin": 10.0,
    "lev": 10
+  },
+  {
+   "id": 11,
+   "t": 1796916891772,
+   "coin": "GOOGLE",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 5
   }
  ]
 }
