@@ -294,6 +294,33 @@ def main():
                     print(f"   6 ay sonu: kötü şans {q(0.10):.0f}$ | ORTALAMA {q(0.5):.0f}$ | iyi şans {q(0.90):.0f}$")
                     print(f"   zararla bitme ihtimali %{100*sum(1 for x in outs if x < 100)/len(outs):.0f} | bot %40 korumasında durma ihtimali %{100*dur/len(outs):.0f} | ortalama en büyük düşüş %{abs(dds[len(dds)//2])*100:.0f}")
                 return
+            if os.environ.get("OPT") == "4":
+                import random
+                def mc(trs, f, ad):
+                    r = [MF * t["ret"] * t.get("size", 1.0) for t in trs]; m = sum(r) / len(r); n = f[2]
+                    print(f"\n######## {ad}")
+                    print(f"   GERÇEK 6 AY: 100$ → {f[0]:.0f}$ | işlem {f[2]} | kazanan %{f[3]*100:.0f} | en büyük düşüş %{abs(f[1])*100:.0f}")
+                    for sad, h in (("EN İYİ", 0.0), ("EN GERÇEKÇİ", 0.5), ("EN KÖTÜ", 1.0)):
+                        random.seed(11); pool = [x - h * m for x in r]; outs, dur = [], 0
+                        for _ in range(20000):
+                            eq = pk = 100.0
+                            for _ in range(n):
+                                eq *= 1 + random.choice(pool); pk = max(pk, eq)
+                                if eq < pk * 0.6: dur += 1; break
+                            outs.append(eq)
+                        outs.sort(); q = lambda p_: outs[int(p_ * len(outs))]
+                        print(f"   {sad:12}: ortalama {q(0.5):.0f}$ (kötü şans {q(0.10):.0f}$ – iyi şans {q(0.90):.0f}$) | zararla bitme %{100*sum(1 for x in outs if x < 100)/len(outs):.0f} | %40 korumada durma %{100*dur/len(outs):.0f}")
+                LEV = 5
+                t_old = build(**B, coin_k="blok", conv=True)
+                f_old = runp(t_old); mc(t_old, f_old, "ÖNCEKİ SÜRÜM: 5x, inanç 0.6/1.4, ters balina filtresi YOK, 10M kuralı YOK")
+                LEV = 6
+                t_new = build(**B, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6)) + bigev()
+                f_new = runp(t_new); mc(t_new, f_new, "ŞİMDİKİ SÜRÜM: 6x, inanç 0.5/1.6, ters balina filtresi, 10M/5M kuralı")
+                for ad_, rp_ in (("ilk 4 ay", {"end": T4}), ("son 2 ay", {"start": T4})):
+                    LEV = 5; o_ = runp(t_old, **rp_); LEV = 6; n_ = runp(t_new, **rp_)
+                    print(f"   {ad_}: önceki {o_[0]:.0f}$ (düşüş %{abs(o_[1])*100:.0f}) | şimdiki {n_[0]:.0f}$ (düşüş %{abs(n_[1])*100:.0f})")
+                LEV = 5
+                return
             if os.environ.get("OPT") == "2":
                 dene("A) ters balina filtresi + 10M kuralı", kw={"opp": 1.0}, big=True)
                 dene("B) A + inanç 0.5x/1.6x", kw={"opp": 1.0, "conv_m": (0.5, 1.6)}, big=True)
