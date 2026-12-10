@@ -79,6 +79,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 5
+  },
+  {
+   "id": 13,
+   "t": 1796917302387,
+   "coin": "xyz:GOOGL",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 5
   }
  ]
 }
