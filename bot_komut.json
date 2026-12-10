@@ -162,6 +162,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 26,
+   "t": 1796944835815,
+   "coin": "xyz:ORCL",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
