@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Balina Radarı</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐋</text></svg>">
 <style>
 :root{
@@ -225,6 +225,54 @@ details.fold .in{padding:0 16px 12px}
 .wrow .k{text-align:right;font-family:var(--disp);font-weight:750;font-size:16px}.wrow .k small{display:block;font-family:"IBM Plex Sans",sans-serif;font-size:11.5px;color:var(--mut);font-weight:500}
 .note{font-size:12.5px;color:var(--mut);margin:-4px 4px 10px;line-height:1.5}
 .fade{animation:fd .35s ease}@keyframes fd{from{opacity:0;transform:translateY(6px)}}
+
+/* ===== SİYAH BORSA TEMASI ===== */
+:root{--bg:#000;--bg2:#08090b;--card:#0d0e11;--card2:#16181c;--line:#1c1f24;--line2:#2a2e35;
+ --txt:#eaecef;--mut:#848e9c;--mut2:#5e6673;
+ --g:#2ebd85;--g2:#21a674;--gb:rgba(46,189,133,.12);--r:#f6465d;--r2:#d93a4f;--rb:rgba(246,70,93,.12);
+ --y:#f0b90b;--yb:rgba(240,185,11,.12);--b:#eaecef;--bb:rgba(234,236,239,.07);--p:#a48bff;--pb:rgba(164,139,255,.12);
+ --rad:12px;--disp:"Inter",system-ui,sans-serif}
+html,body{background:#000!important}
+body{font-family:"Inter",system-ui,-apple-system,sans-serif;font-size:14px;letter-spacing:-.005em}
+h1,h2,.nm,.disp,.headline,.bal .big,.pos .pnl,.tide b,details.fold summary,.wrow .pu{letter-spacing:-.02em}
+.headline .q,.pos .pnl small,details.fold summary span,.sonar text{font-family:"Inter",sans-serif}
+*{font-variant-numeric:tabular-nums}
+header{background:rgba(0,0,0,.86);border-bottom:1px solid var(--line)}
+.logo{background:var(--card2);border:1px solid var(--line2)}
+.live{background:transparent;border-color:var(--line2)}
+.tabbar{background:rgba(0,0,0,.92);border-top:1px solid var(--line)}
+.tabbar button.on{color:var(--y)}.tabbar button.on svg{stroke:var(--y)}
+.card,details.fold{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:none}
+.hero:before{display:none}
+.info,.mini.L,.mini.S,.nw.big{background:var(--card)}
+.info{border-color:var(--line2)}
+.kpi,.two>div,.legs>div,.sc>div,.stats div{background:var(--card2);border-color:transparent;border-radius:8px}
+.headline{text-align:left;font-size:26px;font-weight:700;margin:8px 2px 2px}
+.headline .q{font-size:12.5px;margin-top:4px}
+.tide{justify-content:flex-start;gap:16px;margin:8px 2px 4px}
+.tide b{font-size:15px}
+.grp{margin:24px 2px 8px}.grp h2{font-size:16px;font-weight:700}
+.note{font-size:12px;color:var(--mut);margin:0 2px 10px;line-height:1.5}
+.split{height:6px;border-radius:3px;margin:12px 0 6px;background:var(--card2)}
+.split i{font-size:0;padding:0}
+.split .l{background:var(--g)}.split .s{background:var(--r)}
+.pill{border-radius:4px;padding:3px 7px;font-size:11px}
+.btn{border-radius:8px;background:var(--card2);border-color:var(--line2)}
+.btn.kill{background:var(--rb);border-color:transparent}
+.more{border:1px solid var(--line);border-radius:8px;color:var(--mut)}
+.chip{border-radius:6px;background:var(--card2);border-color:transparent}
+.chip.on{background:var(--y);color:#000}
+.hline{background:var(--card2)!important;border-color:transparent!important;border-radius:8px}
+.tag{border-radius:4px;background:var(--card2);color:var(--mut)}
+.wrow .pu,.sigl .pu{border-radius:6px!important;background:var(--card2)!important;border-color:transparent!important}
+.av{border-radius:50%;text-shadow:none}
+.row,.sigl,.wrow,.hist{border-color:var(--line)}
+.err{border-radius:8px}
+.slots i{border-radius:2px;border-color:transparent}
+.slots i.on{background:var(--y)}
+.skel{border-radius:12px}
+.coin .nm{font-size:16px;font-weight:700}
+.coin .px{font-size:12px}
 </style>
 </head>
 <body>
