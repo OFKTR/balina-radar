@@ -265,6 +265,14 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
+            if os.environ.get("OPT") == "2":
+                dene("A) ters balina filtresi + 10M kuralı", kw={"opp": 1.0}, big=True)
+                dene("B) A + inanç 0.5x/1.6x", kw={"opp": 1.0, "conv_m": (0.5, 1.6)}, big=True)
+                dene("C) B + işlem başı %120 marjin", kw={"opp": 1.0, "conv_m": (0.5, 1.6)}, big=True, rp={"mfs": 1.2})
+                dene("D) B + 6x", kw={"opp": 1.0, "conv_m": (0.5, 1.6)}, big=True, lev=6)
+                dene("E) ters balina filtresi 2x + 10M", kw={"opp": 2.0}, big=True)
+                dene("F) ters balina filtresi 0.5x + 10M", kw={"opp": 0.5}, big=True)
+                return
             print("-- çıkış"); dene("balina %50'ye inince kapat", pp={"exit_frac": 0.5}); dene("balina ilk azaltmada hepsini kapat", pp={"exit_frac": 0.99}); dene("balina %10'a inince kapat", pp={"exit_frac": 0.10})
             dene("en fazla 24 saat tut", pp={"max_hold_h": 24}); dene("en fazla 72 saat tut", pp={"max_hold_h": 72}); dene("en fazla 7 gün tut", pp={"max_hold_h": 168})
             print("-- stop"); dene("stop daha yakın (kayıp %4)", pp={"stop_k": 0.67}); dene("stop daha uzak (kayıp %8)", pp={"stop_k": 1.33}); dene("stop çok uzak (kayıp %10)", pp={"stop_k": 1.67})
