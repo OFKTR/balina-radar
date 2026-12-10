@@ -22,13 +22,18 @@ def size_at(e, t):
     return v
 
 
+P = {"stop_k": 1.0, "exit_frac": 0.25, "max_hold_h": 0, "add": 0}   # tarama parametreleri
+
+
 def sim(e, k, cs, ct, last_px, tp=None):
     s = e["side"]
     t0, sz0, px0 = e["pts"][k]
     entry = px0 * (1 + SLIP * s)
-    d = min(0.06 / (MF * LEV), 0.75 / LEV)
+    d = min(0.06 * P["stop_k"] / (MF * LEV), 0.75 / LEV)
     stop = entry * (1 - d * s)
     rem, real, peak = 1.0, 0.0, abs(sz0)
+    base_sz, added = abs(sz0), False
+    hold_end = t0 + P["max_hold_h"] * H if P["max_hold_h"] else None
     cap, tpx = 1.0, (entry * (1 + tp * s) if tp else None)
     tp_t = t0
     for t, sz, px in e["pts"][k + 1:] + ([] if e.get("closed") else [(None, None, last_px)]):
@@ -36,6 +41,9 @@ def sim(e, k, cs, ct, last_px, tp=None):
         j = bisect.bisect_left(ct, t) if t is not None else len(ct)
         for q in range(i, j):
             _, hi, lo, _c = cs[q]
+            if hold_end and cs[q][0] >= hold_end:              # süre sınırı
+                real += rem * ((_c * (1 - SLIP * s) / entry - 1) * s)
+                return real * LEV - 2 * FEE * LEV, cs[q][0], "süre"
             if (s > 0 and lo <= stop) or (s < 0 and hi >= stop):
                 real += rem * ((stop * (1 - 0.003 * s) / entry - 1) * s)
                 return real * LEV - 2 * FEE * LEV, cs[q][0], "stop"
@@ -45,11 +53,19 @@ def sim(e, k, cs, ct, last_px, tp=None):
         if t is None:
             real += rem * ((px / entry - 1) * s)
             return real * LEV - 2 * FEE * LEV, None, "açık"
-        a = abs(sz); peak = max(peak, a)
-        if a <= 0.25 * peak:
+        a = abs(sz)
+        if P["add"] and not added and a >= base_sz * (1 + P["add"]) and rem >= 0.999:
+            # balina pozisyonu büyüttü: biz de %50 ekleriz (ortalama giriş güncellenir)
+            npx = px * (1 + SLIP * s)
+            real += 0  # ekleme anında gerçekleşen yok
+            entry = (entry * 1.0 + npx * 0.5) / 1.5
+            rem, added = 1.5, True
+            stop = entry * (1 - d / 1.5 * s)             # toplam kayıp sınırı aynı kalsın
+        peak = max(peak, a)
+        if a <= P["exit_frac"] * peak:
             real += rem * ((px * (1 - SLIP * s) / entry - 1) * s)
             return real * LEV - 2 * FEE * LEV, t, "kapattı"
-        tg = min(1.0, a / peak) * cap
+        tg = min(1.0, a / peak) * cap * (1.5 if added else 1.0)
         if tg < rem - 1e-9:
             real += (rem - tg) * ((px * (1 - SLIP * s) / entry - 1) * s); rem = tg
         tp_t = t
@@ -84,6 +100,9 @@ def main():
                 e["tend"] = e["pts"][-1][0] if e.get("closed") else now
                 eps.append(e)
         time.sleep(0.8)
+    by_coin = collections.defaultdict(list)
+    for e_ in eps:
+        by_coin[e_["coin"]].append(e_)
     cs, ct = {}, {}
     for c in sorted({e["coin"] for e in eps}):
         cs[c] = S.candles_long(c, start - DAY, now); ct[c] = [x[0] for x in cs[c]]; time.sleep(0.25)
@@ -92,7 +111,7 @@ def main():
 
     def event(e, thr, tp=None):
         """Pozisyon thr'yi geçtiği an (bot ancak o an görür); 2 dk'dan kısa kalanlar görülmez."""
-        key = (id(e), thr, tp)
+        key = (id(e), thr, tp, LEV, tuple(sorted(P.items())))
         if key not in cache:
             k = next((j for j, (t, sz, px) in enumerate(e["pts"]) if abs(sz) * px >= thr), None)
             if k is None or e["tend"] - e["pts"][k][0] < 2 * 60_000:
@@ -115,7 +134,8 @@ def main():
     AV = {w["addr"]: (w.get("av") or 0) for w in data["whales"]}
 
     def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None, kmin=0,
-              tp=None, coin_k=None, conv=False):
+              tp=None, coin_k=None, conv=False, kwin=30, conv_t=(0.05, 0.2), conv_m=(0.6, 1.4), opp=0, kr_hs=False,
+              big=False):
         out, solo = [], collections.defaultdict(list)
         evs = []
         for e in eps:
@@ -133,7 +153,7 @@ def main():
                 solo[e["addr"]].append(ev)
         evs.sort(key=lambda x: x["t"])
         def karne_ok(a, t, cls):
-            rs = [x["ret"] for x in solo[a] if t - 30 * DAY <= x["out"] < t and (x["e"]["crank"] > 1000) == (cls == "h")]
+            rs = [x["ret"] for x in solo[a] if t - kwin * DAY <= x["out"] < t and (x["e"]["crank"] > 1000) == (cls == "h")]
             if len(rs) < kmin:
                 return False                      # kanıtlanmış karne istenirse: en az kmin işlem
             return not rs or sum(rs) >= 0
@@ -164,7 +184,14 @@ def main():
             if conv:                                  # inanç: pozisyon / balinanın hesabı
                 av_ = AV.get(e["addr"]) or 0
                 r_ = ev["usd"] / av_ if av_ else 0.1
-                size *= 0.6 if r_ < 0.05 else 1.0 if r_ < 0.2 else 1.4
+                size *= conv_m[0] if r_ < conv_t[0] else 1.0 if r_ < conv_t[1] else conv_m[1]
+            if opp:                                   # başka takip edilen balinalar ters yönde büyük mü
+                ters = sum(size_at(o, ev["t"]) for o in by_coin.get(e["coin"], ())
+                           if o["addr"] != e["addr"] and o["side"] != e["side"] and o["pts"][0][0] <= ev["t"] < o["tend"])
+                if ters >= opp * ev["usd"]:
+                    continue
+            if kr_hs and e["crank"] <= 1000 and us_closed(ev["t"], "haftasonu"):
+                continue
             out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"],
                         "ret": ev["ret"], "why": ev["why"], "size": size})
         return out
@@ -201,6 +228,61 @@ def main():
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
         B = dict(t1_each=1_000_000, t1_total=None, t1_win=2, t2_thr=100_000, s_thr=250_000, s_saat="haftasonu")
+        if os.environ.get("OPT"):
+            T4 = now - 60 * DAY
+            def runp(trs, maxpos=6, mfs=1.0, same=4, start=None, end=None):
+                eq, peak, mdd, open_, n, w = 100.0, 100.0, 0.0, [], 0, 0
+                for tr in sorted(trs, key=lambda x: x["t"]):
+                    if start and tr["t"] < start: continue
+                    if end and tr["t"] >= end: continue
+                    for o in sorted([o for o in open_ if o[0] <= tr["t"]]):
+                        eq += o[1]; open_.remove(o); peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
+                    if eq < peak * 0.6: break
+                    if len(open_) >= maxpos or any(o[2] == tr["coin"] for o in open_) or sum(1 for o in open_ if o[3] == tr["side"]) >= same:
+                        continue
+                    pnl = eq * MF * mfs * tr["ret"] * tr.get("size", 1.0)
+                    open_.append((tr["out"], pnl, tr["coin"], tr["side"])); n += 1; w += pnl > 0
+                for o in sorted(open_):
+                    eq += o[1]; peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
+                return eq, mdd, n, (w / n if n else 0)
+            def bigev():
+                out = []
+                for e in eps:
+                    ev = event(e, 5_000_000 if e["crank"] > 1000 else 10_000_000)
+                    if ev and ev["t"] - e["pts"][0][0] <= 10 * 60_000:
+                        out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"], "ret": ev["ret"], "why": ev["why"]})
+                return out
+            res = []
+            def dene(ad, kw=None, pp=None, lev=5, rp=None, big=False):
+                global LEV
+                old = dict(P); P.update(pp or {}); LEV = lev
+                trs = build(**B, coin_k="blok", conv=True, **(kw or {}))
+                if big: trs = trs + bigev()
+                rp = rp or {}
+                f = runp(trs, **rp); a = runp(trs, end=T4, **rp); b_ = runp(trs, start=T4, **rp)
+                P.clear(); P.update(old); LEV = 5
+                res.append((ad, f, a, b_))
+                print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
+            print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
+            dene("ŞU ANKİ BOT")
+            print("-- çıkış"); dene("balina %50'ye inince kapat", pp={"exit_frac": 0.5}); dene("balina ilk azaltmada hepsini kapat", pp={"exit_frac": 0.99}); dene("balina %10'a inince kapat", pp={"exit_frac": 0.10})
+            dene("en fazla 24 saat tut", pp={"max_hold_h": 24}); dene("en fazla 72 saat tut", pp={"max_hold_h": 72}); dene("en fazla 7 gün tut", pp={"max_hold_h": 168})
+            print("-- stop"); dene("stop daha yakın (kayıp %4)", pp={"stop_k": 0.67}); dene("stop daha uzak (kayıp %8)", pp={"stop_k": 1.33}); dene("stop çok uzak (kayıp %10)", pp={"stop_k": 1.67})
+            print("-- kaldıraç"); dene("4x", lev=4); dene("6x", lev=6); dene("7x", lev=7)
+            print("-- pozisyon sayısı / büyüklük"); dene("en fazla 8 işlem, %80 marjin", rp={"maxpos": 8, "mfs": 0.8, "same": 6}); dene("en fazla 4 işlem, %130 marjin", rp={"maxpos": 4, "mfs": 1.3, "same": 3})
+            dene("aynı yönde sınır yok (6)", rp={"same": 6}); dene("işlem başı %120 marjin", rp={"mfs": 1.2})
+            print("-- karne"); dene("karne penceresi 14 gün", kw={"kwin": 14}); dene("karne penceresi 60 gün", kw={"kwin": 60})
+            print("-- inanç"); dene("inanç 0.5x / 1.6x", kw={"conv_m": (0.5, 1.6)}); dene("inanç eşikleri %3 / %15", kw={"conv_t": (0.03, 0.15)}); dene("inanç eşikleri %10 / %30", kw={"conv_t": (0.10, 0.30)})
+            print("-- filtreler"); dene("başka balinalar tersteyse (1x) girme", kw={"opp": 1.0}); dene("başka balinalar tersteyse (3x) girme", kw={"opp": 3.0})
+            dene("kriptoda da hafta sonu girme", kw={"kr_hs": True})
+            print("-- ekleme"); dene("balina %50 büyütünce biz de ekle", pp={"add": 0.5}); dene("balina 2 katına çıkınca ekle", pp={"add": 1.0})
+            print("-- büyük işlem"); dene("+ 10M$/5M$ tek sefer kuralı", big=True)
+            base = res[0]
+            print("\n== İKİ DÖNEMDE DE ŞU ANKİ BOTU GEÇEN ve düşüşü artırmayanlar:")
+            for ad, f, a, b_ in res[1:]:
+                if a[0] > base[2][0] and b_[0] > base[3][0] and f[1] >= base[1][1] - 0.02:
+                    print(f"   ✓ {ad}: 6 ay {base[1][0]:.0f}$ → {f[0]:.0f}$ | ilk 4 ay {base[2][0]:.0f}→{a[0]:.0f} | son 2 ay {base[3][0]:.0f}→{b_[0]:.0f} | düşüş %{f[1]*100:.0f}")
+            return
         if os.environ.get("BUYUK"):
             def big(cthr, sthr, tek, karne):
                 out, solo = [], collections.defaultdict(list)
