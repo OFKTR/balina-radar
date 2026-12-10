@@ -1,0 +1,15 @@
+name: En çok kazanan balinalar (elle)
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: |
+          git fetch -q --depth 1 origin veri
+          git show origin/veri:data.json > data.json
+          git show origin/veri:state.json > state.json
+          python scripts/top_balina.py
