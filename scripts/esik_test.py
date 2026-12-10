@@ -265,6 +265,35 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
+            if os.environ.get("OPT") == "3":
+                import random
+                LEV = 6
+                trs = build(**B, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6)) + bigev()
+                f = runp(trs)
+                LEV = 5
+                print(f"YENİ BOT (6x) gerçek 6 ay: 100$ → {f[0]:.0f}$, işlem {f[2]}, kazanan %{f[3]*100:.0f}, en büyük düşüş %{abs(f[1])*100:.0f}")
+                r = [MF * t["ret"] * t.get("size", 1.0) for t in trs]
+                m = sum(r) / len(r); n = f[2]
+                print(f"işlem başına ortalama bakiye getirisi %{m*100:.2f}")
+                random.seed(11)
+                for ad, h in (("EN İYİ: testteki kalite aynen devam eder", 0.0),
+                              ("EN GERÇEKÇİ: balinaların avantajı yarıya iner", 0.5),
+                              ("EN KÖTÜ: balinaların avantajı tamamen kaybolur", 1.0)):
+                    pool = [x - h * m for x in r]
+                    outs, dds, dur = [], [], 0
+                    for _ in range(20000):
+                        eq = pk = 100.0; md = 0.0
+                        for _ in range(n):
+                            eq *= 1 + random.choice(pool); pk = max(pk, eq); md = min(md, eq / pk - 1)
+                            if eq < pk * 0.6:
+                                dur += 1; break
+                        outs.append(eq); dds.append(md)
+                    outs.sort(); dds.sort()
+                    q = lambda p: outs[int(p * len(outs))]
+                    print(f"\n== {ad}")
+                    print(f"   6 ay sonu: kötü şans {q(0.10):.0f}$ | ORTALAMA {q(0.5):.0f}$ | iyi şans {q(0.90):.0f}$")
+                    print(f"   zararla bitme ihtimali %{100*sum(1 for x in outs if x < 100)/len(outs):.0f} | bot %40 korumasında durma ihtimali %{100*dur/len(outs):.0f} | ortalama en büyük düşüş %{abs(dds[len(dds)//2])*100:.0f}")
+                return
             if os.environ.get("OPT") == "2":
                 dene("A) ters balina filtresi + 10M kuralı", kw={"opp": 1.0}, big=True)
                 dene("B) A + inanç 0.5x/1.6x", kw={"opp": 1.0, "conv_m": (0.5, 1.6)}, big=True)
