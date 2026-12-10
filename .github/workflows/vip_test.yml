@@ -13,7 +13,7 @@ jobs:
           git fetch -q --depth 1 origin veri
           git show origin/veri:data.json > data.json
       - name: Test
-        run: HISSE=1 python scripts/esik_test.py data.json
+        run: HISSE=1 MC=1 python scripts/esik_test.py data.json
       - uses: actions/upload-artifact@v4
         with:
           name: vip-sonuc

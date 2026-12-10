@@ -201,6 +201,29 @@ def main():
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
         B = dict(t1_each=1_000_000, t1_total=None, t1_win=2, t2_thr=100_000, s_thr=250_000, s_saat="haftasonu")
+        if os.environ.get("MC"):
+            import random
+            trs = build(**B, coin_k="blok", conv=True)
+            line("ŞU ANKİ AYARLAR (coin karnesi + inanç)", trs)
+            per = [MF * t["ret"] * t.get("size", 1.0) for t in trs]          # bakiyeye göre işlem başı getiri
+            early = [MF * t["ret"] * t.get("size", 1.0) for t in trs if t["t"] < cut]
+            print(f"işlem: {len(per)} (ilk 5 ay {len(early)}), bakiyeye göre ortalama işlem getirisi %{sum(per)/len(per)*100:+.2f}, ilk 5 ay %{sum(early)/len(early)*100:+.2f}")
+            random.seed(7)
+            n6 = len(per)
+            for nm_, pool in (("BÜTÜN 6 AYIN işlemleri", per), ("sadece İLK 5 AYIN işlemleri (seçim yanlılığı daha az)", early)):
+                outs, dds = [], []
+                for _ in range(20000):
+                    eq = pk = 100.0; md = 0.0
+                    for _ in range(n6):                       # 6 ayda ~aynı sayıda işlem
+                        eq *= 1 + random.choice(pool)
+                        pk = max(pk, eq); md = min(md, eq / pk - 1)
+                    outs.append(eq); dds.append(md)
+                outs.sort(); dds.sort()
+                q = lambda p: outs[int(p * len(outs))]
+                print(f"\n== {nm_}: 100$ ile 6 ay sonra (20.000 senaryo)")
+                print(f"   en kötü %5: {q(0.05):.0f}$ | kötü %25: {q(0.25):.0f}$ | ORTA: {q(0.5):.0f}$ | iyi %75: {q(0.75):.0f}$ | en iyi %5: {q(0.95):.0f}$")
+                print(f"   zararla bitme ihtimali: %{100*sum(1 for x in outs if x < 100)/len(outs):.0f} | 6 ayda en büyük düşüş (orta): %{dds[len(dds)//2]*100:.0f}, kötü %5: %{dds[int(0.05*len(dds))]*100:.0f}")
+            return
         line("ŞU ANKİ AYARLAR", build(**B))
         print("-- 1) coin uzmanlığı (balina x coin karnesi)")
         line("  coinde zarar ettiriyorsa o coinde kopyalama", build(**B, coin_k="blok"))
