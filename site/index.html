@@ -540,6 +540,34 @@ function posCard(p){
  <div class="ent">Stopa uzaklık <b>%${kalan.toFixed(1)}</b> · marjin <b>$${mg.toFixed(2)}</b>${t.inanc&&t.inanc!=1?` · balina hesabının <b>%${Math.round((t.inanc_oran||0)*100)}</b>'ini koydu → <b>${t.inanc}x</b> büyüklük`:""}${p.cohort_ratio!=null?` · balina pozisyonunun <b>%${Math.round(p.cohort_ratio*100)}</b>'i duruyor`:""}${p.realized?` · alınan <b class="${p.realized>=0?"g":"r"}">${money(p.realized)}</b>`:""}</div>
  <div class="acts"><a class="btn kill" href="${kapatURL(p.coin)}" target="_blank" rel="noopener">✕ Kapat</a><a class="btn" href="${hlURL(p.coin)}" target="_blank" rel="noopener">Hyperliquid'de aç ↗</a></div></div>`}
 
+
+function acForm(){
+ const kr=Object.keys(D?.coin_rank||{}),hs=Object.keys(D?.stock_rank||{}),cfg=BOT?.cfg||{};
+ const opts=[...kr.map(c=>`<option value="${esc(c)}">`),...hs.map(c=>`<option value="${esc(nm(c))} (hisse)">`)].join("");
+ return `<details class="fold"><summary>Kendin işlem aç <span>bot stopunu koyar</span></summary><div class="in">
+ <div class="note" style="margin:0 0 10px">Seçtiğin işlemi bot açar ve borsaya stop koyar (stop olursa bakiyenin en fazla %${cfg.islem_max_kayip_yuzde||6}'sı kadar kayıp). Bu işlemi bot kapatmaz, sen “Kapat” ile kapatırsın ya da stop çalışır. Balina karnesini etkilemez.</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+ <label style="grid-column:1/3;font-size:12px;color:var(--mut)">Coin / hisse<input id="acC" list="acL" placeholder="BTC, HYPE, NVDA (hisse)…" autocomplete="off" value="${esc(acV.c)}" oninput="acV.c=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"><datalist id="acL">${opts}</datalist></label>
+ <button class="btn" id="acLong" onclick="acYon('LONG')" style="border-color:${acS=="LONG"?"var(--g)":"var(--line2)"};color:${acS=="LONG"?"var(--g)":"var(--txt)"}">▲ Long</button>
+ <button class="btn" id="acShort" onclick="acYon('SHORT')" style="border-color:${acS=="SHORT"?"var(--r)":"var(--line2)"};color:${acS=="SHORT"?"var(--r)":"var(--txt)"}">▼ Short</button>
+ <label style="font-size:12px;color:var(--mut)">Marjin ($)<input id="acM" type="number" min="5" step="1" value="${acV.m}" oninput="acV.m=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"></label>
+ <label style="font-size:12px;color:var(--mut)">Kaldıraç<select id="acK" onchange="acV.k=+this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px">${[1,2,3,5,10].map(x=>`<option ${x==(acV.k||cfg.vip_kaldirac||5)?"selected":""}>${x}</option>`).join("")}</select></label>
+ </div>
+ <button class="btn" style="width:100%;margin-top:10px;border-color:var(--b);color:var(--b)" onclick="acGonder()">İşlem açma isteği hazırla →</button>
+ <div class="note" style="margin:8px 0 0">GitHub'da hazır bir istek açılır, “Submit new issue” deyince bot 1-2 dakika içinde açar.</div></div></details>`}
+let acS="LONG",acV={c:"",m:10,k:0};
+function acYon(x){acS=x;render();return;const L=$("#acLong"),S=$("#acShort");if(L){L.style.borderColor=x=="LONG"?"var(--g)":"var(--line2)";L.style.color=x=="LONG"?"var(--g)":"var(--txt)"}if(S){S.style.borderColor=x=="SHORT"?"var(--r)":"var(--line2)";S.style.color=x=="SHORT"?"var(--r)":"var(--txt)"}}
+function acGonder(){
+ let c=($("#acC")?.value||"").trim();const m=+($("#acM")?.value||0),k=+($("#acK")?.value||5);
+ if(!c){alert("Coin seç.");return}
+ const hs=Object.keys(D?.stock_rank||{}),kr=Object.keys(D?.coin_rank||{});
+ c=c.replace(/\s*\(hisse\)$/i,"");
+ let coin=kr.find(x=>x.toUpperCase()==c.toUpperCase())||hs.find(x=>nm(x).toUpperCase()==c.toUpperCase())||(c.includes(":")?c:c.toUpperCase());
+ if(!(m>=5)){alert("Marjin en az 5$ olmalı.");return}
+ const t=`ac ${coin} ${acS} ${m} ${k}`;
+ if(!confirm(`${nm(coin)} ${acS} · ${m}$ marjin · ${k}x (yaklaşık ${(m*k).toFixed(0)}$'lık pozisyon). GitHub'da istek hazırlansın mı?`))return;
+ window.open(`https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(t)}&body=${encodeURIComponent("Bu isteği gönderince bot bu işlemi açar ve stop koyar. (Sadece depo sahibi kullanabilir.)")}`,"_blank","noopener")}
+
 function rBot2(){
  if(!BOT)return `<div class="empty">Bot verisi henüz yok. İlk tur birkaç dakika içinde gelir.</div>`;
  const b=(BOT.books||{}).gercek||(BOT.books||{}).sanal||{},cfg=BOT.cfg||{};
@@ -560,6 +588,7 @@ function rBot2(){
  h+=`<div class="grp"><h2>Açık işlemler</h2>${ps.length>1?`<a class="n" style="color:var(--r);text-decoration:none" href="${kapatURL("hepsi")}" target="_blank" rel="noopener">hepsini kapat</a>`:""}</div>`;
  h+=ps.length?ps.map(posCard).join(""):`<div class="card empty" style="padding:26px 14px">Açık işlem yok. Bot balinaların yeni pozisyonlarını bekliyor.</div>`;
  if(ps.length)h+=`<div class="note">“Kapat” GitHub'da hazır bir istek açar; gönderdiğinde bot 1-2 dakika içinde kapatır. Anında kapatmak için “Hyperliquid'de aç” ile kendin de kapatabilirsin.</div>`;
+ h+=acForm();
  // son kopya sinyalleri
  const vn=(BOT.vip_new||[]).slice().reverse(),sk=BOT.skips||{},openC=new Set(ps.map(p=>p.coin)),hist=b.history||[];
  if(vn.length){h+=`<div class="grp"><h2>Son balina girişleri</h2><span class="n">botun gördüğü yeni pozisyonlar</span></div><div class="card">`+vn.slice(0,10).map(e=>{
@@ -648,7 +677,7 @@ function render(anim){
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
  else h+=({sig:rKripto,bot:rBot2,coin:rKripto,stock:rStock,hedge:rHedge,news:rNews,whale:rWhales2,help:rHelp}[tab]||rBot2)();
  const m=$("#main"),acik=new Set([...m.querySelectorAll("details[open] summary")].map(x=>x.firstChild?.textContent));
- const odak=document.activeElement&&document.activeElement.id=="adr"?$("#adr").value:null;
+ const odak=document.activeElement&&["adr","acC","acM","acK"].includes(document.activeElement.id)?1:null;
  if(odak!==null)return;                                   // adres yazılırken sayfayı yenileme
  m.innerHTML=h;for(const d of m.querySelectorAll("details"))if(acik.has(d.querySelector("summary")?.firstChild?.textContent))d.open=true;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
 

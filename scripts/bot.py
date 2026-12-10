@@ -891,13 +891,56 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                     except Exception as e:
                         log(book, f"{coin} stop emri konamadı: {e}")
 
+    # elle işlem açma istekleri (sitedeki form → GitHub isteği → bot_komut.json)
+    manual = []
+    for k in load_json(KOMUT_FILE, {}).get("ac", []):
+        if k.get("id") in done or (k.get("defter") or "gercek") != name:
+            continue
+        done.append(k.get("id")); del done[:-200]
+        coin, side = k.get("coin"), str(k.get("side") or "").upper()
+        try:
+            mg_ = float(k.get("marjin") or 0); lv_ = int(k.get("lev") or cfg["vip_kaldirac"])
+        except Exception:
+            mg_, lv_ = 0, 0
+        why = None
+        if side not in ("LONG", "SHORT"):
+            why = "yön LONG ya da SHORT olmalı"
+        elif coin not in mids:
+            why = f"{coin} Hyperliquid'de bulunamadı"
+        elif coin in book["positions"]:
+            why = "bu coinde zaten botun açık işlemi var"
+        elif book["halted"]:
+            why = "bot durmuş durumda (zirveden düşüş koruması)"
+        elif len(book["positions"]) >= cfg["max_pozisyon"]:
+            why = f"en fazla {cfg['max_pozisyon']} işlem sınırı dolu"
+        elif not (5 <= mg_ <= 0.5 * base):
+            why = f"tutar 5$ ile bakiyenin yarısı ({0.5 * base:.0f}$) arasında olmalı"
+        elif not (1 <= lv_ <= 10):
+            why = "kaldıraç 1x ile 10x arasında olmalı"
+        st.setdefault("komut_log", []).insert(0, {"t": t0, "id": k.get("id"), "coin": coin, "ac": side, "red": why})
+        del st["komut_log"][20:]
+        if why:
+            log(book, f"elle açma isteği reddedildi ({coin} {side}): {why}")
+            continue
+        manual.append((1000, coin, coins.get(coin) or {"coin": coin},
+                       {"side": side, "whales": 0, "against": None, "addrs": [], "usd": 0, "avg_px": None,
+                        "mode": "elle", "follow_only": True, "marjin_usd": mg_, "lev": lv_,
+                        "key": f"elle|{k.get('id')}", "first": t0}, mids[coin]))
+
     # yeni işlemler
-    if not book["halted"] and not day_block:
-        for score, coin, c, fr, px in find_entries(book, coins, mids, cfg, st, t0):
+    entries = find_entries(book, coins, mids, cfg, st, t0) if not book["halted"] and not day_block else []
+    if True:
+        for score, coin, c, fr, px in manual + entries:
+            elle = fr.get("mode") == "elle"
             if len(book["positions"]) >= cfg["max_pozisyon"]:
                 break
+            if name == "gercek" and coin not in book["positions"] and be.exchange_size(coin) > 0:
+                skip(st, coin, "bu coinde borsada senin elle açtığın bir pozisyon var, bot karışmıyor")
+                if elle:
+                    log(book, f"elle açma: {coin} borsada zaten açık pozisyon var")
+                continue
             same = sum(1 for p_ in book["positions"].values() if p_["side"] == fr["side"])
-            if same >= cfg["max_ayni_yon"]:
+            if same >= cfg["max_ayni_yon"] and not elle:
                 skip(st, coin, f"aynı yönde zaten {same} işlem var")
                 continue
             is_vip = fr.get("follow_only") or fr.get("mode") == "vip"
@@ -911,13 +954,15 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             mx = be.max_lev(coin, c)
             if mx <= 0:
                 continue
-            if is_vip:
+            if fr.get("lev"):
+                lev = int(max(1, min(fr["lev"], mx)))
+            elif is_vip:
                 lev = int(max(1, min(cfg["vip_kaldirac"], mx)))
             else:
                 span = max(1, 90 - cfg["min_skor"])
                 lev = cfg["min_kaldirac"] + (cfg["max_kaldirac"] - cfg["min_kaldirac"]) * min(1, max(0, (score - cfg["min_skor"]) / span))
                 lev = int(max(1, min(round(lev), mx, cfg["max_kaldirac"])))
-            margin = base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0)
+            margin = fr["marjin_usd"] if fr.get("marjin_usd") else base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0)
             usd = margin * lev
             if usd < MIN_NOTIONAL:
                 log(book, f"{coin}: emir çok küçük ({usd:.1f}$), atlandı")
@@ -969,7 +1014,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 continue
             log(book, f"[{fr.get('mode')}] {coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
                       f"stop {pos['stop']:.6g} (%{d*100:.1f}) · "
-                      + (f"{fr['whales']} balina {usd_s(fr['usd'])} · {('hisse #' + str(fr.get('srank'))) if fr.get('srank') else ('coin #' + str(fr.get('crank')))} · güven {fr.get('guven')}" if is_vip else
+                      + ("ELLE AÇILDI (senin isteğin)" if fr.get("mode") == "elle" else
+                         f"{fr['whales']} balina {usd_s(fr['usd'])} · {('hisse #' + str(fr.get('srank'))) if fr.get('srank') else ('coin #' + str(fr.get('crank')))} · güven {fr.get('guven')}" if is_vip else
                          f"{fr['whales']} balina {fr['usd']/1e6:.1f}M$ · skor {score}"))
     book["equity"] = be.equity()
     book["day_blocked"] = day_block
