@@ -154,6 +154,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 10
+  },
+  {
+   "id": 25,
+   "t": 1796944105910,
+   "coin": "TRUMP",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
