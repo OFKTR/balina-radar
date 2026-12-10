@@ -1,5 +1,8 @@
 name: En çok kazanan balinalar (elle)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      betik: {description: "betik", default: "top_balina.py"}
 jobs:
   t:
     runs-on: ubuntu-latest
@@ -8,8 +11,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: |
+      - env: {BETIK: "${{ inputs.betik }}"}
+        run: |
           git fetch -q --depth 1 origin veri
           git show origin/veri:data.json > data.json
           git show origin/veri:state.json > state.json
-          python scripts/top_balina.py
+          python scripts/${BETIK:-top_balina.py}
