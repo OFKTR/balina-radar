@@ -201,6 +201,44 @@ def main():
         LEV = 5
         print("\n---- HİSSE/EMTİA (trade[XYZ] hacme göre ilk 50), 5x ----"); print(hdr)
         B = dict(t1_each=1_000_000, t1_total=None, t1_win=2, t2_thr=100_000, s_thr=250_000, s_saat="haftasonu")
+        if os.environ.get("BUYUK"):
+            def big(cthr, sthr, tek, karne):
+                out, solo = [], collections.defaultdict(list)
+                evs = []
+                for e in eps:
+                    thr = sthr if e["crank"] > 1000 else cthr
+                    ev = event(e, thr)
+                    if not ev:
+                        continue
+                    if tek and ev["t"] - e["pts"][0][0] > 10 * 60_000:
+                        continue                          # 10 dakika içinde bu büyüklüğe ulaşmadıysa "tek sefer" değil
+                    evs.append(ev); solo[e["addr"]].append(ev)
+                for ev in sorted(evs, key=lambda x: x["t"]):
+                    e = ev["e"]
+                    if karne:
+                        rs = [x["ret"] for x in solo[e["addr"]] if ev["t"] - 30 * DAY <= x["out"] < ev["t"]]
+                        if rs and sum(rs) < 0:
+                            continue
+                    out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"],
+                                "ret": ev["ret"], "why": ev["why"], "hs": e["crank"] > 1000})
+                return out
+            for lv in (10, 5):
+                LEV = lv; cache.clear()
+                print(f"\n---- {lv}x ----"); print(hdr)
+                for tek in (True, False):
+                    for karne in (False, True):
+                        trs = big(10_000_000, 5_000_000, tek, karne)
+                        nm_ = f"{'tek seferde (10 dk)' if tek else 'zamanla ulaşınca'}{', karneli' if karne else ''}"
+                        line(f"10M$ kripto / 5M$ hisse, {nm_}", trs)
+                        if tek and not karne:
+                            st_ = sum(1 for t in trs if t["why"] == "stop")
+                            print(f"     → stop olan {st_}/{len(trs)}; kripto {sum(1 for t in trs if not t['hs'])}, hisse {sum(1 for t in trs if t['hs'])}")
+                if lv == 10:
+                    line("ŞU ANKİ BOT ama 10x", build(**B, coin_k="blok", conv=True))
+                else:
+                    line("ŞU ANKİ BOT (5x)", build(**B, coin_k="blok", conv=True))
+                    line("şu anki bot + 10M$/5M$ tek seferde", build(**B, coin_k="blok", conv=True) + big(10_000_000, 5_000_000, True, True))
+            return
         if os.environ.get("MC"):
             import random
             trs = build(**B, coin_k="blok", conv=True)
