@@ -116,6 +116,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 10
+  },
+  {
+   "id": 18,
+   "t": 1796934173593,
+   "coin": "xyz:CRWV",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 10
   }
  ]
 }
