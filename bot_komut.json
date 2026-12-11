@@ -183,6 +183,14 @@
    "side": "LONG",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 29,
+   "t": 1796970244360,
+   "coin": "xyz:SPCX",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
