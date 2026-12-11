@@ -1,0 +1,30 @@
+name: Telegram kontrol
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          t = os.environ.get("TG_TOKEN", "").strip()
+          print("anahtar uzunluğu", len(t), "iki nokta var mı", ":" in t)
+          def api(m):
+              try:
+                  with urllib.request.urlopen(f"https://api.telegram.org/bot{t}/{m}", timeout=10) as r:
+                      return json.loads(r.read())
+              except Exception as e:
+                  return {"hata": str(e)}
+          me = api("getMe"); print("getMe:", {k: me.get("result", {}).get(k) for k in ("username", "is_bot")} if me.get("ok") else me)
+          print("webhook:", api("getWebhookInfo").get("result", {}).get("url"))
+          u = api("getUpdates")
+          print("güncelleme sayısı:", len(u.get("result", [])) if u.get("ok") else u)
+          for x in u.get("result", []):
+              m = x.get("message") or x.get("my_chat_member") or {}
+              print("  tür:", list(x.keys())[1:], "sohbet tipi:", (m.get("chat") or {}).get("type"), "metin:", (x.get("message") or {}).get("text"))
+          PY
