@@ -1424,6 +1424,8 @@ def main():
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}
                      for c in data["coins"] if c.get("fresh") or c.get("evre")]}
     try:
+        if os.environ.get("TG_TOKEN", "").strip() and not st.get("tg_chat"):
+            tg_chat(st)                                   # sohbeti her turda ara (dakikada bir), bulunca hoş geldin mesajı
         if st["books"].get("gercek"):
             tg_islemler(st, st["books"]["gercek"])
         tg_oneriler(st, pub["vip"], data, mids, cfg)
