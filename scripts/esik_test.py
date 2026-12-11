@@ -275,8 +275,10 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
-            if os.environ.get("OPT") == "3":
+            if os.environ.get("OPT") in ("3", "6"):
                 import random
+                if os.environ.get("OPT") == "6":
+                    P["be"] = 1.5                                   # kârı koruyan stop
                 LEV = 6
                 trs = build(**B, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6)) + bigev()
                 f = runp(trs)
