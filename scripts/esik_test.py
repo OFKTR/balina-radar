@@ -22,7 +22,7 @@ def size_at(e, t):
     return v
 
 
-P = {"stop_k": 1.0, "exit_frac": 0.25, "max_hold_h": 0, "add": 0}   # tarama parametreleri
+P = {"stop_k": 1.0, "exit_frac": 0.25, "max_hold_h": 0, "add": 0, "be": 0, "trail": 0}   # tarama parametreleri
 
 
 def sim(e, k, cs, ct, last_px, tp=None):
@@ -36,6 +36,7 @@ def sim(e, k, cs, ct, last_px, tp=None):
     hold_end = t0 + P["max_hold_h"] * H if P["max_hold_h"] else None
     cap, tpx = 1.0, (entry * (1 + tp * s) if tp else None)
     tp_t = t0
+    best = entry
     for t, sz, px in e["pts"][k + 1:] + ([] if e.get("closed") else [(None, None, last_px)]):
         i = bisect.bisect_right(ct, tp_t)
         j = bisect.bisect_left(ct, t) if t is not None else len(ct)
@@ -47,6 +48,15 @@ def sim(e, k, cs, ct, last_px, tp=None):
             if (s > 0 and lo <= stop) or (s < 0 and hi >= stop):
                 real += rem * ((stop * (1 - 0.003 * s) / entry - 1) * s)
                 return real * LEV - 2 * FEE * LEV, cs[q][0], "stop"
+            if P["be"]:                                     # kârı koruyan stop (mum kapandıktan sonra güncellenir)
+                best = max(best, hi) if s > 0 else min(best, lo)
+                fav = (best / entry - 1) * s
+                if fav >= P["be"] * d:
+                    ns = entry * (1 + 0.003 * s)                # başabaş (+ücret)
+                    if P["trail"]:
+                        ns = best * (1 - P["trail"] * d * s)    # en iyi fiyatın arkasından takip
+                        ns = max(ns, entry * (1 + 0.003 * s)) if s > 0 else min(ns, entry * (1 + 0.003 * s))
+                    stop = max(stop, ns) if s > 0 else min(stop, ns)
             if tpx and cap == 1.0 and ((s > 0 and hi >= tpx) or (s < 0 and lo <= tpx)):
                 real += rem * 0.5 * ((tpx / entry - 1) * s)          # yarısını kâr al
                 rem *= 0.5; cap = 0.5
@@ -320,6 +330,19 @@ def main():
                     LEV = 5; o_ = runp(t_old, **rp_); LEV = 6; n_ = runp(t_new, **rp_)
                     print(f"   {ad_}: önceki {o_[0]:.0f}$ (düşüş %{abs(o_[1])*100:.0f}) | şimdiki {n_[0]:.0f}$ (düşüş %{abs(n_[1])*100:.0f})")
                 LEV = 5
+                return
+            if os.environ.get("OPT") == "5":
+                K = dict(kw={"opp": 1.0, "conv_m": (0.5, 1.6)}, big=True, lev=6)
+                dene("ŞİMDİKİ BOT (6x, kârı koruyan stop YOK)", **K)
+                for be in (0.5, 1.0, 1.5, 2.0, 3.0):
+                    dene(f"kâr stop mesafesinin {be}x'i olunca stop girişe", pp={"be": be}, **K)
+                for be, tr in ((1.0, 1.0), (1.5, 1.0), (2.0, 1.0), (2.0, 1.5), (3.0, 1.5)):
+                    dene(f"{be}x kârda takip eden stop ({tr}x geride)", pp={"be": be, "trail": tr}, **K)
+                base = res[0]
+                print("\n== İKİ DÖNEMDE DE ŞİMDİKİ BOTU GEÇENLER:")
+                for ad, f, a_, b_ in res[1:]:
+                    if a_[0] > base[2][0] and b_[0] > base[3][0]:
+                        print(f"   ✓ {ad}: 6 ay {base[1][0]:.0f}$ → {f[0]:.0f}$ | ilk 4 ay {base[2][0]:.0f}→{a_[0]:.0f} | son 2 ay {base[3][0]:.0f}→{b_[0]:.0f} | düşüş %{abs(f[1])*100:.0f}")
                 return
             if os.environ.get("OPT") == "2":
                 dene("A) ters balina filtresi + 10M kuralı", kw={"opp": 1.0}, big=True)
