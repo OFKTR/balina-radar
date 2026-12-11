@@ -191,6 +191,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 30,
+   "t": 1796971304171,
+   "coin": "ENA",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
