@@ -1086,6 +1086,12 @@ def tg_send(st, text):
     if not os.environ.get("TG_TOKEN", "").strip():
         return
     q = st.setdefault("tg_kuyruk", [])
+    rb = st.get("books", {}).get("gercek") or {}
+    eq = rb.get("equity")
+    if eq:
+        bas = rb.get("start") or eq
+        fark = eq - bas
+        text += f"\n\n💰 Bakiye: {eq:.2f}$ (başlangıçtan beri {'kâr' if fark >= 0 else 'zarar'} {abs(fark):.2f}$)"
     q.append(text)
     del q[:-20]
     ch = tg_chat(st)
