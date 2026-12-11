@@ -273,6 +273,33 @@ header{background:rgba(0,0,0,.86);border-bottom:1px solid var(--line)}
 .skel{border-radius:12px}
 .coin .nm{font-size:16px;font-weight:700}
 .coin .px{font-size:12px}
+
+/* ===== yumuşak ===== */
+:root{--rad:18px;--line:#1a1d23;--line2:#262a31}
+.card,details.fold,.info{border-radius:18px}
+.kpi,.two>div,.legs>div,.sc>div,.stats div,.hline{border-radius:12px!important}
+.btn,.more,.chip{border-radius:12px}
+.pill{border-radius:999px;padding:4px 10px}
+.tag{border-radius:999px;padding:2px 8px}
+.split{height:8px;border-radius:999px}
+.split .l{border-radius:999px 0 0 999px}.split .s{border-radius:0 999px 999px 0}
+.slots i{border-radius:999px}
+.wrow .pu,.sigl .pu{border-radius:12px!important}
+.live,.hbtn,.logo{border-radius:999px}
+input,select,textarea{border-radius:12px!important}
+.prow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.prow:last-child{border:0}
+.prow .pi{flex:1;min-width:0;font-size:13.5px}.prow .pi small{display:block;color:var(--mut);font-size:12px;margin-top:1px}
+.gp{flex:0 0 auto;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-weight:750;font-size:13px;background:var(--card2)}
+.gp.h{color:var(--g)}.gp.m{color:var(--y)}.gp.n{color:var(--mut)}.gp.b{color:var(--r)}
+.btn.sm{flex:0 0 auto;padding:7px 14px;font-size:12.5px}
+.wrow.tap{cursor:pointer;border-radius:12px}
+.wrow.tap:hover{background:var(--card2)}
+.wrow .chev{display:inline-block;margin-left:8px;color:var(--mut);font-size:18px;transition:transform .2s}
+.wrow.op .chev{transform:rotate(90deg)}
+.wrow.op{border-bottom:0}
+.wpos{margin:0 0 6px 48px;padding:2px 10px;background:var(--bg2);border-radius:14px;border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.wrow .chev{transition:none}}
 </style>
 </head>
 <body>
@@ -291,7 +318,7 @@ const IC={
  stock:'<svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="16" y="4" width="3" height="13" rx="1"/></svg>',
  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 4"/><path d="M12 17h.01"/></svg>'};
 const TABS=[["bot","Bot"],["coin","Kripto"],["stock","Hisseler"],["whale","Balinalar"],["news","Haberler"]];
-let tab=(location.hash.slice(1)||"bot").replace(/^(sig|hedge)$/,"coin"),D=null,sortBy="money",nf="all",nc="",open=new Set(),live={},first=true;
+let tab="bot";history.replaceState(null,"","#bot");let D=null,sortBy="money",nf="all",nc="",open=new Set(),live={},first=true;
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -722,6 +749,12 @@ function oneriler(cls){
   sc=Math.round(Math.max(0,Math.min(100,sc)));
   out.push({...o,px:px_,ent,kacti,ters,sc,inanc,ok:kacti<=3&&ters<=o.usd})}
  return out.sort((a,b)=>b.ok-a.ok||b.sc-a.sc)}
+
+function gPu(g){if(!g)return `<span class="gp n">–</span>`;if(g.bad)return `<span class="gp b" title="Bu balina bu alanda zarar ettirdi">✕</span>`;return `<span class="gp ${g.s>=70?"h":g.s>=50?"m":"n"}">${g.s}</span>`}
+function posSatir(p,w,g){const L=p.side=="LONG",cur=live[p.coin],ch=cur&&p.entry?(cur/p.entry-1)*100*(L?1:-1):null;
+ return `<div class="prow">${gPu(g)}<div class="pi"><b>${esc(w?(w.name||(w.rank?"Balina #"+w.rank:w.addr.slice(0,8)+"…")):nm(p.coin))}</b>${p.is_hedge?'<span class="tag">hedge</span>':""}<small><span class="${L?"g":"r"}">${p.side}</span> · ${usd(p.usd)} · ${p.lev||"?"}x · giriş ${px(p.entry)}${ch!=null?` · <span class="${ch>=0?"g":"r"}">${ch>=0?"+":"−"}%${Math.abs(ch).toFixed(1)}</span>`:""}</small></div>
+ ${p.is_hedge?"":`<button class="btn sm" onclick="event.stopPropagation();acHazir('${p.coin}','${p.side}')">Aç</button>`}</div>`}
+let wOpen=new Set();
 function acHazir(coin,side){const cfg=BOT?.cfg||{},m=10,k=cfg.vip_kaldirac||5;
  if(!confirm(`${nm(coin)} ${side} · ${m}$ marjin · ${k}x (yaklaşık ${m*k}$'lık pozisyon, stop otomatik). GitHub'da açma isteği hazırlansın mı?\n\nTutarı ya da kaldıracı değiştirmek istersen Bot sekmesindeki "Kendin işlem aç" formunu kullan.`))return;
  window.open(`https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(`ac ${coin} ${side} ${m} ${k}`)}&body=${encodeURIComponent("Bu isteği gönderince bot bu işlemi açar ve stop koyar.")}`,"_blank","noopener")}
@@ -755,7 +788,7 @@ function rMarket(cls){
   ${splitBar(l)}<div class="lbls"><span class="g">${a.Ln} long · ${usd(a.L)}</span><span class="r">${usd(a.S)} · ${a.Sn} short</span></div>
   ${rc?`<div class="hline" style="background:var(--card2);border-color:var(--line)">⭐ <span>Öneri: <b class="${rc.side=="LONG"?"g":"r"}">${rc.side}</b> · puan <b>${rc.sc}</b> · ${rc.who.length} güvenilir balina</span></div>`:""}
   <button class="more" onclick="mktOpen.has('${a.coin}')?mktOpen.delete('${a.coin}'):mktOpen.add('${a.coin}');render()">${o?"Gizle":"Balinaları göster ("+a.who.length+")"}</button>
-  <div class="list">${a.who.sort((x,y)=>((y.g?.s||0)-(x.g?.s||0))||(y.usd-x.usd)).map(x=>`<div class="row"><span class="am">${esc(x.w.name||x.w.addr.slice(0,8)+"…")}${x.is_hedge?'<span class="tag">hedge</span>':""}${x.g?(x.g.bad?' <span class="tag" style="color:var(--r)">kopyalanmıyor</span>':` <span class="tag">güven ${x.g.s}</span>`):""}</span><span class="sd ${x.side=="LONG"?"g":"r"}">${x.side}</span><span class="pn num" style="width:70px">${usd(x.usd)}</span><span class="lv">${x.lev||""}x</span></div>`).join("")}</div></div>`}).join("");
+  <div class="list">${a.who.sort((x,y)=>((y.g?.s||0)-(x.g?.s||0))||(y.usd-x.usd)).map(x=>posSatir(x,x.w,x.g)).join("")}</div></div>`}).join("");
  return h}
 
 function rWhales3(){
@@ -766,7 +799,9 @@ function rWhales3(){
  const tag=(g,ad)=>g.bad?`<span class="tag" style="color:var(--r)">${ad} ✕</span>`:g.k.n?`<span class="tag" style="color:${g.k.ret>=0?"var(--g)":"var(--r)"}">${ad} ${g.k.ret>=0?"+":"−"}%${Math.abs(Math.round(g.k.ret*100))}</span>`:`<span class="tag">${ad} karne yok</span>`;
  let h=`<div class="note" style="margin-top:4px"><b>Güvenilirlik</b> (0–100): balinayı son 30 günde botun kurallarıyla kopyalasaydık ne kazanırdık (kopya karnesi, ağırlığı %65) + balinanın kendi puanı (%35). Kripto ve hisse ayrı hesaplanır, en iyisi gösterilir. Karnesi eksi olan o alanda kopyalanmaz.</div>
  <div class="card">${rows.filter(x=>!x.bad).map((x,i)=>{const w=W[x.v.addr],np=(w?.pos||[]).filter(p=>!p.is_hedge).length;
-  return `<div class="wrow"><div class="pu" style="color:${x.best>=70?"var(--g)":x.best>=50?"var(--y)":"var(--mut)"}">${x.best}</div><div class="a">${i+1}. ${esc(x.v.name||"Balina #"+x.v.rank)} <small>${tag(x.k,"kripto")} ${tag(x.hh,"hisse")} · ${np} açık işlem · <a href="https://hypurrscan.io/address/${x.v.addr}" target="_blank" rel="noopener" style="color:var(--mut)">${short(x.v.addr)}</a></small></div><div class="k"><small>puan ${x.v.puan??"–"}</small></div></div>`}).join("")}</div>`;
+  const op=wOpen.has(x.v.addr),ps=(w?.pos||[]).slice().sort((a,b)=>b.usd-a.usd);
+  return `<div class="wrow tap ${op?"op":""}" onclick="wOpen.has('${x.v.addr}')?wOpen.delete('${x.v.addr}'):wOpen.add('${x.v.addr}');render()"><div class="pu" style="color:${x.best>=70?"var(--g)":x.best>=50?"var(--y)":"var(--mut)"}">${x.best}</div><div class="a">${i+1}. ${esc(x.v.name||"Balina #"+x.v.rank)} <small>${tag(x.k,"kripto")} ${tag(x.hh,"hisse")} · ${np} açık işlem</small></div><div class="k"><small>puan ${x.v.puan??"–"}</small><span class="chev">›</span></div></div>
+  ${op?`<div class="wpos">${ps.length?ps.map(p=>posSatir({...p},{name:nm(p.coin),addr:""},guvenilir(x.v,isS(p.coin)?"hisse":"kripto"))).join(""):`<div class="m" style="padding:10px 4px;font-size:13px">Şu an açık işlemi yok.</div>`}<div style="padding:8px 4px 2px;font-size:12px"><a href="https://hypurrscan.io/address/${x.v.addr}" target="_blank" rel="noopener" style="color:var(--mut)">Cüzdanı Hypurrscan'de aç (${short(x.v.addr)})</a></div></div>`:""}`}).join("")}</div>`;
  const bad=rows.filter(x=>x.bad);
  if(bad.length)h+=`<details class="fold"><summary>Hiç kopyalanmayanlar <span>${bad.length} balina · kripto ve hissede zarar ettirdi</span></summary><div class="in">${bad.map(x=>`<div class="wrow"><div class="pu">${x.v.puan??"–"}</div><div class="a">${esc(x.v.name||"Balina #"+x.v.rank)}<small>${tag(x.k,"kripto")} ${tag(x.hh,"hisse")}</small></div><div class="k"></div></div>`).join("")}</div></details>`;
  h+=`<details class="fold"><summary>Balinaların ayrıntıları <span>puan, geçmiş, pozisyonlar</span></summary><div class="in" style="padding-top:4px">${rWhales()}</div></details>`;
