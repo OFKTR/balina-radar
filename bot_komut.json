@@ -214,6 +214,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 34,
+   "t": 1797028638691,
+   "coin": "BTC",
+   "side": "LONG",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
