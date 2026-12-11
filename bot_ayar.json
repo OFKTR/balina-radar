@@ -62,6 +62,8 @@
   "hisse_haftasonu": true,
   "inanc_boyut": true,
   "coin_karnesi": true,
+  "kar_koru_R": 1.5,
+  "tg_oneri_puan": 75,
   "inanc_kucuk": 0.5,
   "inanc_buyuk": 1.6,
   "ters_balina_orani": 1.0,

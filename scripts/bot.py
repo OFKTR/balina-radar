@@ -50,7 +50,9 @@ DEFAULTS = {
     "balina_cikis_orani": 0.25,      # balinaların pozisyonu zirvenin %25'ine düşerse hepsini kapat
     "gunluk_max_kayip_yuzde": 15,    # gün içinde bu kadar kayıpta yeni işlem açma
     "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
-    "stop_sonrasi_bekle_saat": 6,    # bir coinde stop olunca o coine bu kadar saat girme
+    "stop_sonrasi_bekle_saat": 6,
+    "kar_koru_R": 1.5,               # kopya işlemde kâr stop mesafesinin bu katına gelince stop girişe (0 = kapalı)
+    "tg_oneri_puan": 75,             # Telegram'a bu puan ve üstü öneriler gider    # bir coinde stop olunca o coine bu kadar saat girme
     "max_ayni_yon": 3,               # aynı yönde (hepsi long ya da hepsi short) en fazla kaç işlem
     "trend_teyidi": True,            # fiyat 1 saatlik 50 mumluk ortalamanın ters tarafındaysa girme (skor 80+ hariç)
     "defter_dengesizlik_max": 0.5,   # emir defterinde %1 içinde karşı taraf bu kadar ağırsa girme (0-1)
@@ -537,6 +539,16 @@ def manage(book, be, coins, mids, whale_pos, cfg):
         R = (px - pos["entry"]) / pos["entry"] * s / pos["d"]
         pos["R"] = round(R, 2)
         if vip:
+            # kârı koruyan stop: kâr stop mesafesinin kar_koru_R katına ulaşınca stop girişe (+ücret payı) çekilir.
+            # 6 ay testi: 1.5x ile iki dönemde de daha iyi, düşüş artmadı.
+            kk = cfg.get("kar_koru_R", 0)
+            if kk and pos.get("mode") != "elle" and not pos.get("korundu") and R >= kk:
+                ns = pos["entry"] * (1 + 0.003 * s)
+                if (ns - pos["stop"]) * s > 0 and (px - ns) * s > 0:
+                    pos["stop"] = ns
+                    pos["sl_oid"] = be.set_stop(coin, pos, ns)
+                    pos["korundu"] = True
+                    log(book, f"{coin} kâr {R:.1f}R oldu, stop girişe çekildi, artık zarar edemez")
             continue
         while pos["tp_done"] < len(levels) and R >= levels[pos["tp_done"]][0]:
             k, pct = levels[pos["tp_done"]]
@@ -1037,6 +1049,181 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     book["day_blocked"] = day_block
 
 
+# ---------------- TELEGRAM BİLDİRİMLERİ ----------------
+# GitHub Secrets'a TG_TOKEN (BotFather'ın verdiği anahtar) eklenince çalışır. Sohbet kimliği, botuna ilk
+# mesajı attığında otomatik bulunur. Anahtar yoksa hiçbir şey yapmaz.
+def _tg_api(method, payload):
+    import urllib.request
+    tok = os.environ.get("TG_TOKEN", "").strip()
+    req = urllib.request.Request(f"https://api.telegram.org/bot{tok}/{method}", data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        return json.loads(r.read())
+
+
+def tg_chat(st):
+    if os.environ.get("TG_CHAT", "").strip():
+        return os.environ["TG_CHAT"].strip()
+    if st.get("tg_chat"):
+        return st["tg_chat"]
+    if time.time() - st.get("tg_ara", 0) < 60:
+        return None
+    st["tg_ara"] = time.time()
+    try:
+        for u in _tg_api("getUpdates", {"limit": 20}).get("result", []):
+            ch = (u.get("message") or {}).get("chat") or {}
+            if ch.get("type") == "private":
+                st["tg_chat"] = str(ch["id"])
+                _tg_api("sendMessage", {"chat_id": st["tg_chat"], "text":
+                        "🐋 Balina Radarı bağlandı. Bot işlem açınca, kapatınca ve güçlü bir öneri çıkınca buraya yazacağım."})
+                return st["tg_chat"]
+    except Exception as e:
+        print("telegram: sohbet bulunamadı", e)
+    return None
+
+
+def tg_send(st, text):
+    if not os.environ.get("TG_TOKEN", "").strip():
+        return
+    q = st.setdefault("tg_kuyruk", [])
+    q.append(text)
+    del q[:-20]
+    ch = tg_chat(st)
+    if not ch:
+        return
+    while q:
+        try:
+            _tg_api("sendMessage", {"chat_id": ch, "text": q[0], "disable_web_page_preview": True})
+            q.pop(0)
+        except Exception as e:
+            print("telegram gönderilemedi", e)
+            break
+
+
+def _px_s(x):
+    return f"{x:,.2f}" if x >= 100 else f"{x:.4g}"
+
+
+def tg_islemler(st, book):
+    """Gerçek defterdeki açılış/kapanış/durma değişikliklerini Telegram'a yaz."""
+    if not os.environ.get("TG_TOKEN", "").strip():
+        return
+    seen = st.setdefault("tg_seen", None)
+    cur_pos = {f"{c}|{p['t']}": p for c, p in book.get("positions", {}).items()}
+    last_close = max([h.get("t_close", 0) for h in book.get("history", [])] or [0])
+    if seen is None:                                       # ilk çalışma: eskileri bildirme
+        st["tg_seen"] = {"pos": list(cur_pos), "close": last_close, "halt": book.get("halted"), "day": book.get("day_blocked")}
+        return
+    for k, p in cur_pos.items():
+        if k in seen["pos"]:
+            continue
+        lev, m = p.get("lev"), p.get("margin") or 0
+        tr = p.get("trigger") or {}
+        if p.get("mode") == "elle":
+            neden = "senin isteğin"
+        elif isinstance(tr, dict) and tr.get("usd"):
+            wn = tr.get("whales"); wn = len(wn) if isinstance(wn, list) else wn
+            neden = f"{wn} balina {usd_s(tr['usd'])} açtı" + (f" · inanç x{tr['inanc']}" if tr.get("inanc") else "")
+        else:
+            neden = "balina kopyası"
+        tg_send(st, f"🟢 İşlem açıldı: {nm_(p['coin'])} {p['side']} · {lev}x\n"
+                    f"Marjin {m:.2f}$ (pozisyon ~{m*(lev or 1):.0f}$)\nGiriş {_px_s(p['entry'])} · stop {_px_s(p['stop'])}\n"
+                    f"Neden: {neden}")
+    for h in sorted([h for h in book.get("history", []) if h.get("t_close", 0) > seen["close"]], key=lambda x: x["t_close"]):
+        kz = h.get("pnl", 0)
+        tg_send(st, f"{'✅' if kz >= 0 else '🔻'} İşlem kapandı: {nm_(h['coin'])} {h['side']}\n"
+                    f"{'Kâr' if kz >= 0 else 'Zarar'}: {abs(kz):.2f}$ ({'%'}{abs(h.get('pct', 0)):.0f})\nNeden: {h.get('reason')}")
+    if book.get("halted") and not seen.get("halt"):
+        tg_send(st, f"⛔ Bot durdu: {book.get('halt_reason')}")
+    if book.get("day_blocked") and not seen.get("day"):
+        tg_send(st, "⏸ Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.")
+    for e in book.get("events", [])[:10]:
+        if e["t"] > seen.get("ev", 0) and "girişe çekildi" in e["text"]:
+            tg_send(st, f"🛡 {e['text']}")
+    st["tg_seen"] = {"pos": list(cur_pos), "close": max(last_close, seen["close"]), "halt": book.get("halted"),
+                     "day": book.get("day_blocked"), "ev": max([e["t"] for e in book.get("events", [])[:1]] or [seen.get("ev", 0)])}
+
+
+def guven_py(v, cls):
+    k = v.get(cls) or {}
+    if k.get("engelli"):
+        return None, k
+    pu = min(1, max(0, ((v.get("puan") or 50) - 45) / 45))
+    kq = min(1, max(0, .5 + k["ret"] / 2)) * math.sqrt(min(1, k["n"] / 5)) if k.get("n") else .3
+    return round(100 * (.35 * pu + .65 * kq)), k
+
+
+def oneriler_py(vip, data, mids, cls):
+    """Sitedeki 'Önerilen işlemler' ile aynı hesap."""
+    rk = (data.get("stock_rank") if cls == "hisse" else data.get("coin_rank")) or {}
+    W = {w["addr"]: w for w in data.get("whales", [])}
+    top = []
+    for v in vip:
+        g, k = guven_py(v, cls)
+        if g is not None and k.get("n") and k.get("ret", 0) >= 0:
+            top.append((g, v))
+    top = sorted(top, key=lambda x: -x[0])[:10]
+    grp = {}
+    for g, v in top:
+        w = W.get(v["addr"])
+        for p in (w or {}).get("pos", []):
+            if ((":" in p["coin"]) != (cls == "hisse")) or p.get("is_hedge") or p["coin"] not in rk:
+                continue
+            o = grp.setdefault((p["coin"], p["side"]), {"coin": p["coin"], "side": p["side"], "who": [], "usd": 0})
+            o["who"].append((g, p, w)); o["usd"] += p["usd"]
+    out = []
+    for o in grp.values():
+        ent = sum(p["entry"] * p["usd"] for _, p, _ in o["who"]) / o["usd"]
+        px = mids.get(o["coin"]) or ent
+        kacti = (px / ent - 1) * 100 * (1 if o["side"] == "LONG" else -1)
+        mine = {w["addr"] for _, _, w in o["who"]}
+        ters = sum(p["usd"] for w in data.get("whales", []) if w["addr"] not in mine for p in w.get("pos", [])
+                   if p["coin"] == o["coin"] and p["side"] != o["side"] and not p.get("is_hedge"))
+        best = max(g for g, _, _ in o["who"])
+        inanc = max((p["usd"] / w["av"]) if w.get("av") else 0 for _, p, w in o["who"])
+        sc = best + min(15, (len(o["who"]) - 1) * 8) + (6 if inanc >= .2 else -8 if inanc < .05 else 0) \
+            - max(0, kacti - 1) * 4 - (15 if ters > o["usd"] else 6 if ters > o["usd"] * .5 else 0)
+        o.update(sc=round(max(0, min(100, sc))), px=px, ent=ent, kacti=kacti, ters=ters, ok=kacti <= 3 and ters <= o["usd"])
+        out.append(o)
+    return sorted(out, key=lambda o: (-o["ok"], -o["sc"]))
+
+
+def tg_oneriler(st, vip, data, mids, cfg):
+    if not os.environ.get("TG_TOKEN", "").strip() or not vip:
+        return
+    esik = cfg.get("tg_oneri_puan", 75)
+    sent = {k: t for k, t in st.get("tg_oneri", {}).items() if time.time() - t < 12 * 3600}
+    ilk = "tg_oneri" not in st
+    for cls in ("kripto", "hisse"):
+        for o in oneriler_py(vip, data, mids, cls):
+            if not o["ok"] or o["sc"] < esik:
+                continue
+            key = f"{o['coin']}|{o['side']}"
+            if key in sent:
+                continue
+            sent[key] = time.time()
+            if ilk:
+                continue                                  # ilk çalışmada mevcutları sessizce kaydet
+            tg_send(st, f"⭐ Güçlü öneri (puan {o['sc']}): {nm_(o['coin'])} {o['side']}\n"
+                        f"{len(o['who'])} güvenilir balina · toplam {usd_s(o['usd'])}\n"
+                        f"Balinaların girişi {_px_s(o['ent'])} · şimdi {_px_s(o['px'])}"
+                        f"{' · tersinde ' + usd_s(o['ters']) if o['ters'] else ''}\n"
+                        f"Bot bunu otomatik açmaz. Girmek istersen sitede Kripto/Hisseler sekmesinden “Aç”.")
+    st["tg_oneri"] = sent
+
+
+def eq_curve(book, eq):
+    h = sorted([x for x in book.get("history", []) if x.get("t_close")], key=lambda x: x["t_close"])
+    if not h or not book.get("start"):
+        return []
+    e = book["start"]
+    pts = [[h[0].get("t_open") or h[0]["t_close"], round(e, 2)]]
+    for x in h:
+        e += x.get("pnl", 0)
+        pts.append([x["t_close"], round(e, 2)])
+    return pts
+
+
 def summarize(book, mids):
     h = book["history"]
     wins = [x for x in h if x["pnl"] > 0]
@@ -1057,7 +1244,7 @@ def summarize(book, mids):
             "avg_pnl": round(sum(x["pnl"] for x in h) / len(h), 2) if h else None,
             "best": max((x["pnl"] for x in h), default=None), "worst": min((x["pnl"] for x in h), default=None),
             "halted": book["halted"], "halt_reason": book["halt_reason"], "day_blocked": book.get("day_blocked"),
-            "positions": pos, "history": h[:60], "events": book["events"][:60]}
+            "positions": pos, "history": h[:60], "events": book["events"][:60], "eq_curve": eq_curve(book, eq)}
 
 
 def main():
@@ -1236,6 +1423,15 @@ def main():
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"), "evre": c.get("evre"),
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}
                      for c in data["coins"] if c.get("fresh") or c.get("evre")]}
+    try:
+        if st["books"].get("gercek"):
+            tg_islemler(st, st["books"]["gercek"])
+        tg_oneriler(st, pub["vip"], data, mids, cfg)
+    except Exception as e:
+        traceback.print_exc(); print("telegram hatası", e)
+    with open(BOT_STATE, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False)
+    pub["telegram"] = {"anahtar": bool(os.environ.get("TG_TOKEN", "").strip()), "bagli": bool(st.get("tg_chat") or os.environ.get("TG_CHAT"))}
     with open(BOT_PUBLIC, "w", encoding="utf-8") as f:
         json.dump(pub, f, ensure_ascii=False, separators=(",", ":"))
     sb = pub["books"].get("sanal", {})

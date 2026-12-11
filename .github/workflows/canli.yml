@@ -59,6 +59,7 @@ jobs:
           REPO: ${{ github.repository }}
           HL_ADDRESS: ${{ secrets.HL_ADDRESS }}
           HL_AGENT_KEY: ${{ secrets.HL_AGENT_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
         run: |
           end=$(( $(date +%s) + 330 * 60 ))
           while [ "$(date +%s)" -lt "$end" ]; do

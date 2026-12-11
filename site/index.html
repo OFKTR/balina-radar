@@ -300,6 +300,8 @@ input,select,textarea{border-radius:12px!important}
 .wrow.op{border-bottom:0}
 .wpos{margin:0 0 6px 48px;padding:2px 10px;background:var(--bg2);border-radius:14px;border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.wrow .chev{transition:none}}
+.eqc{margin-top:14px}.eqc svg{display:block;width:100%;height:74px}
+.eql{display:flex;justify-content:space-between;font-size:11px;color:var(--mut2);margin-top:4px;gap:6px}
 </style>
 </head>
 <body>
@@ -637,12 +639,29 @@ function acGonder(){
  if(!c){alert("Coin seç.");return}
  const hs=Object.keys(D?.stock_rank||{}),kr=Object.keys(D?.coin_rank||{});
  c=c.replace(/\s*\(hisse\)$/i,"");
- let coin=kr.find(x=>x.toUpperCase()==c.toUpperCase())||hs.find(x=>nm(x).toUpperCase()==c.toUpperCase())||(c.includes(":")?c:c.toUpperCase());
+ let coin=kr.find(x=>x.toUpperCase()==c.toUpperCase())||hs.find(x=>nm(x).toUpperCase()==c.toUpperCase())||hs.find(x=>x.toUpperCase()==c.toUpperCase());
+ if(!coin){const C=c.toUpperCase(),yak=[...kr,...hs.map(nm)].filter(x=>x.toUpperCase().startsWith(C.slice(0,2))).slice(0,6);
+  alert(`"${c}" listede yok. Bot sadece hacme göre ilk 100 coini ve ilk 50 hisseyi açabilir.${yak.length?"\n\nBunlardan birini mi demek istedin? "+yak.join(", "):""}\n\nListeden seçmek için kutuya dokunup yazmaya başla.`);return}
  if(!(m>=5)){alert("Marjin en az 5$ olmalı.");return}
  const t=`ac ${coin} ${acS} ${m} ${k}`;
  if(!confirm(`${nm(coin)} ${acS} · ${m}$ marjin · ${k}x (yaklaşık ${(m*k).toFixed(0)}$'lık pozisyon). GitHub'da istek hazırlansın mı?`))return;
  window.open(`https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(t)}&body=${encodeURIComponent("Bu isteği gönderince bot bu işlemi açar ve stop koyar. (Sadece depo sahibi kullanabilir.)")}`,"_blank","noopener")}
 
+
+function eqChart(b,eqv){
+ let pts=(b.eq_curve||[]).map(x=>[x[0],x[1]]);
+ if(!pts.length){const h=(b.history||[]).filter(x=>x.t_close).slice().sort((a,c)=>a.t_close-c.t_close);if(!h.length||!b.start)return "";
+  let e=b.start;pts=[[h[0].t_open||h[0].t_close,e]];for(const x of h){e+=x.pnl;pts.push([x.t_close,e])}}
+ pts.push([Date.now(),eqv]);if(pts.length<3)return "";
+ const W=320,Hh=74,t0=pts[0][0],t1=pts[pts.length-1][0],ys=pts.map(p=>p[1]),lo=Math.min(...ys,b.start||ys[0]),hi=Math.max(...ys,b.start||ys[0]),pad=(hi-lo)*.12||1;
+ const X=t=>(t-t0)/((t1-t0)||1)*W,Y=v=>Hh-4-(v-lo+pad)/((hi-lo)+2*pad)*(Hh-8);
+ const d=pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1)).join(""),up=eqv>=(b.start||pts[0][1]),c=up?"var(--g)":"var(--r)";
+ const by=b.start?Y(b.start).toFixed(1):null,gun=Math.max(1,Math.round((t1-t0)/864e5));
+ return `<div class="eqc"><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Bakiye grafiği">
+ <defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${up?"#2ebd85":"#f6465d"}" stop-opacity=".22"/><stop offset="1" stop-color="${up?"#2ebd85":"#f6465d"}" stop-opacity="0"/></linearGradient></defs>
+ ${by?`<line x1="0" x2="${W}" y1="${by}" y2="${by}" stroke="var(--line2)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>`:""}
+ <path d="${d}L${W} ${Hh}L0 ${Hh}Z" fill="url(#eqg)"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+ <div class="eql"><span>${gun} gün önce</span><span>en düşük $${Math.min(...ys).toFixed(2)} · en yüksek $${Math.max(...ys).toFixed(2)}</span><span>şimdi</span></div></div>`}
 function rBot2(){
  if(!BOT)return `<div class="empty">Bot verisi henüz yok. İlk tur birkaç dakika içinde gelir.</div>`;
  const b=(BOT.books||{}).gercek||(BOT.books||{}).sanal||{},cfg=BOT.cfg||{};
@@ -653,6 +672,7 @@ function rBot2(){
  let h=`<div class="card hero" style="--glow:${(b.pnl||0)>=0?"#3ee6b822":"#ff7b6b22"}"><div class="ttl"><span>Bakiye</span><span class="pill ${stt[0]}" style="margin:0">${stt[1]}</span></div>
  <div class="bal" style="margin-top:8px"><div><div class="big num">$${eqv.toFixed(2)}</div><div class="chg num ${(pnlv||0)>=0?"g":"r"}">${money(pnlv)} · ${pct(pctv,1)} başlangıçtan beri</div></div>
  <div style="text-align:right;font-size:12px;color:var(--mut)">${b.trades||0} işlem kapandı<br>kazanma ${b.win_rate!=null?"%"+b.win_rate:"–"}</div></div>
+ ${eqChart(b,eqv)}
  <div class="slots">${Array.from({length:mx},(_,i)=>`<i class="${i<ps.length?"on"+(isS(ps[i].coin)?" hs":""):""}"></i>`).join("")}</div>
  <div class="slotl"><span>${ps.length}/${mx} işlem açık</span><span>${canli?'<span class="g">● canlı</span> · borsadan anlık':"bot verisi "+ago(BOT.updated)}</span></div>
  ${adres()?"":`<div class="ent" style="margin-top:12px">Bakiye ve kâr/zararı <b>anlık</b> görmek için Hyperliquid cüzdan adresini bir kez gir. Adres sadece bu cihazda saklanır, kimseyle paylaşılmaz.</div><div style="display:flex;gap:8px;margin-top:8px"><input id="adr" placeholder="0x..." autocomplete="off" style="flex:1;min-width:0;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:13px;padding:8px 10px"><button class="btn" style="flex:0 0 auto" onclick="adresKaydet()">Kaydet</button></div>`}
@@ -660,6 +680,11 @@ function rBot2(){
  ${b.halted?`<div class="warn">⛔ <span>${esc(b.halt_reason)}. Bot durdu; bot_ayar.json'da bir şey değiştirince yeniden başlar.</span></div>`:""}${b.day_blocked?`<div class="warn">⏸ <span>Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.</span></div>`:""}</div>`;
  const kb=(BOT.komut||{}).bekleyen||[];
  if(kb.length)h+=`<div class="err">⏳ Kapatma isteği bekliyor: ${kb.map(k=>esc(nm(k.coin))).join(", ")} — bot 1-2 dakika içinde işleyecek.</div>`;
+ const tg=BOT.telegram||{};
+ if(!tg.bagli)h+=`<details class="fold"><summary>📲 Telefona bildirim <span>${tg.anahtar?"son adım: bota mesaj at":"kurulmadı"}</span></summary><div class="in" style="font-size:13.5px;line-height:1.6">
+ ${tg.anahtar?`Anahtar eklenmiş. Telegram'da oluşturduğun bota <b>/start</b> yaz, 1 dakika içinde "bağlandı" mesajı gelir.`:`Bot işlem açınca, kapatınca ve güçlü öneri çıkınca Telegram'dan mesaj gelir.<br>
+ 1. Telegram'da <b>@BotFather</b>'ı aç, <b>/newbot</b> yaz, bir isim ver.<br>2. Verdiği uzun anahtarı kopyala (kimseyle paylaşma, bana da yazma).<br>
+ 3. GitHub'da depo → Settings → Secrets and variables → Actions → <b>New repository secret</b>. Name: <b>TG_TOKEN</b>, Secret: anahtar.<br>4. Oluşturduğun bota <b>/start</b> yaz. Bot 5-6 saat içinde (ya da yeniden başlatınca hemen) bağlanır.`}</div></details>`;
  h+=`<div class="grp"><h2>Açık işlemler</h2>${ps.length>1?`<a class="n" style="color:var(--r);text-decoration:none" href="${kapatURL("hepsi")}" target="_blank" rel="noopener">hepsini kapat</a>`:""}</div>`;
  h+=ps.length?ps.map(posCard).join(""):`<div class="card empty" style="padding:26px 14px">Açık işlem yok. Bot balinaların yeni pozisyonlarını bekliyor.</div>`;
  if(ps.length)h+=`<div class="note">“Kapat” GitHub'da hazır bir istek açar; gönderdiğinde bot 1-2 dakika içinde kapatır. Anında kapatmak için “Hyperliquid'de aç” ile kendin de kapatabilirsin.</div>`;
