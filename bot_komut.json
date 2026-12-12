@@ -230,6 +230,14 @@
    "side": "SHORT",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 36,
+   "t": 1797040746851,
+   "coin": "ETH",
+   "side": "LONG",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
