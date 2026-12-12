@@ -222,6 +222,14 @@
    "side": "LONG",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 35,
+   "t": 1797040734235,
+   "coin": "VVV",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
