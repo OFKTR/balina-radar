@@ -238,6 +238,14 @@
    "side": "LONG",
    "marjin": 10.0,
    "lev": 6
+  },
+  {
+   "id": 37,
+   "t": 1797045344782,
+   "coin": "CASHCAT",
+   "side": "SHORT",
+   "marjin": 10.0,
+   "lev": 6
   }
  ]
 }
