@@ -956,6 +956,14 @@ async function livePrices(){try{const r=await fetch("https://api.hyperliquid.xyz
 tabs();load().then(livePrices);wsBaslat();canliHesap();
 setInterval(load,15e3);setInterval(()=>{if(!wsOK)livePrices()},20e3);setInterval(canliHesap,5e3);setInterval(()=>D&&render(),60e3);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){load();canliHesap()}});
+
+/* ---------------- yeni sürüm gelince kendini yenile */
+const SURUM="__SURUM__";
+async function surumKontrol(){if(SURUM.startsWith("__"))return;try{
+ const r=await fetch("surum.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
+ if(v&&v!=SURUM){const k="yenilendi_"+v;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1)}catch(e){}
+  location.replace(location.pathname+"?v="+v.slice(0,8)+location.hash)}}catch(e){}}
+setInterval(surumKontrol,120e3);document.addEventListener("visibilitychange",()=>{if(!document.hidden)surumKontrol()});setTimeout(surumKontrol,3e3);
 </script>
 </body>
 </html>
