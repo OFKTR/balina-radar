@@ -52,6 +52,8 @@ DEFAULTS = {
     "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
     "stop_sonrasi_bekle_saat": 6,
     "kar_koru_R": 1.5,
+    "ta_mod": "yok",                 # teknik analiz: "yok", "macd" (1.3/0.7) ya da "puan" (0/3→0.6x … 3/3→1.4x)
+    "ta_min_uyum": 0,                # en az kaç gösterge (MACD, trend, 24s) balinayla aynı yönde olmalı (0 = filtre yok)
     "elle_max": 5,                   # senin elle açtığın işlemler için yer
     "bot_yedek": 3,                  # bota her zaman bu kadar işlemin parası ayrılır
     "fren_kaldirac": 3,              # otomatik fren devredeyken kaldıraç
@@ -909,6 +911,56 @@ def bot_yedek_para(book, cfg, eq):
     return cfg.get("bot_yedek", 2) * eq * cfg["marjin_yuzde"] / 100 * cfg.get("vip_boyut", 1)
 
 
+# ---------------- TEKNİK ANALİZ (1 saatlik mumlar; testtekiyle aynı hesap) ----------------
+_TA = {}
+
+
+def _ema_list(xs, n):
+    k, out, e = 2 / (n + 1), [], None
+    for x in xs:
+        e = x if e is None else e + k * (x - e)
+        out.append(e)
+    return out
+
+
+def ta_bilgi(coin):
+    """MACD(4s), trend (50/200 1s ortalama), 24s hareket. 10 dk önbellek. Hata olursa None."""
+    c = _TA.get(coin)
+    if c and time.time() - c["t"] < 600:
+        return c
+    try:
+        now = now_ms()
+        cs = G.post_info({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1h",
+                                                              "startTime": now - 34 * 24 * 3600_000, "endTime": now}})
+        cl = [float(x["c"]) for x in cs if int(x["t"]) + 3600_000 <= now]
+        if len(cl) < 250:
+            _TA[coin] = {"t": time.time(), "yok": True}
+            return _TA[coin]
+        i = len(cl) - 1
+        h4 = [cl[k] for k in range(len(cl)) if (i - k) % 4 == 0]
+        m12, m26 = _ema_list(h4, 12), _ema_list(h4, 26)
+        mac = [a - b for a, b in zip(m12, m26)]
+        sg = _ema_list(mac, 9)
+        e50, e200 = _ema_list(cl, 50)[i], _ema_list(cl, 200)[i]
+        _TA[coin] = {"t": time.time(), "macd": 1 if mac[-1] - sg[-1] > 0 else -1, "trend": 1 if e50 > e200 else -1,
+                     "mom": 1 if cl[i] / cl[i - 24] > 1 else -1, "m24": cl[i] / cl[i - 24] - 1}
+    except Exception as e:
+        print("ta hatası", coin, e)
+        _TA[coin] = {"t": time.time() - 540, "yok": True}            # 1 dk sonra tekrar dene
+    return _TA[coin]
+
+
+def ta_uyum(coin, side):
+    x = ta_bilgi(coin)
+    if not x or x.get("yok"):
+        return None
+    s = sgn(side)
+    return int(x["macd"] == s) + int(x["trend"] == s) + int(x["mom"] == s)
+
+
+TA_KAT = {0: 0.6, 1: 0.85, 2: 1.15, 3: 1.4}
+
+
 def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     book["_name"] = name
     eq = be.equity()
@@ -1066,12 +1118,25 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 span = max(1, 90 - cfg["min_skor"])
                 lev = cfg["min_kaldirac"] + (cfg["max_kaldirac"] - cfg["min_kaldirac"]) * min(1, max(0, (score - cfg["min_skor"]) / span))
                 lev = int(max(1, min(round(lev), mx, cfg["max_kaldirac"])))
-            margin = fr["marjin_usd"] if fr.get("marjin_usd") else base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0)
+            ta_kat, uy = 1.0, None
+            if cfg.get("ta_mod", "yok") != "yok" and not elle and fr.get("follow_only"):
+                uy = ta_uyum(coin, fr["side"])
+                if uy is not None:
+                    if uy < cfg.get("ta_min_uyum", 0):
+                        log(book, f"{coin} {fr['side']}: teknik analiz uyumu {uy}/3, en az {cfg.get('ta_min_uyum', 0)} gerekiyor → girilmedi")
+                        book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", t0)
+                        continue
+                    if cfg["ta_mod"] == "puan":
+                        ta_kat = TA_KAT[uy]
+                    elif cfg["ta_mod"] == "macd":
+                        ta_kat = 1.3 if ta_bilgi(coin)["macd"] == sgn(fr["side"]) else 0.7
+            fr["ta_uyum"], fr["ta_kat"] = uy, ta_kat
+            margin = fr["marjin_usd"] if fr.get("marjin_usd") else base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0) * ta_kat
             usd = margin * lev
             if usd < MIN_NOTIONAL:
                 log(book, f"{coin}: emir çok küçük ({usd:.1f}$), atlandı")
                 continue
-            d = (cfg["islem_max_kayip_yuzde"] / 100) * fr.get("inanc", 1.0) * base / usd   # stop mesafesi (fiyat oranı)
+            d = (cfg["islem_max_kayip_yuzde"] / 100) * fr.get("inanc", 1.0) * ta_kat * base / usd   # stop mesafesi (fiyat oranı)
             d = max(0.012, min(d, 0.75 / lev))                          # likidasyondan önce dursun
             try:
                 fill, sz = be.open(coin, fr["side"], usd, lev, px)
@@ -1099,6 +1164,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                        "evre": (c.get("evre") or {}).get("phase"), "guven": fr.get("guven"),
                        "guven_parts": fr.get("guven_parts"), "coin_sira": fr.get("crank"),
                        "inanc": fr.get("inanc"), "inanc_oran": fr.get("inanc_oran"), "addrs": fr.get("addrs"),
+                       "ta_uyum": fr.get("ta_uyum"), "ta_kat": fr.get("ta_kat"),
                        "defter": st.get("book_imb", {}).get(coin)}}
             book["positions"][coin] = pos
             book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", st["seen"].get(coin + fr["side"]))
