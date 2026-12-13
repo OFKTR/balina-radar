@@ -52,8 +52,8 @@ DEFAULTS = {
     "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
     "stop_sonrasi_bekle_saat": 6,
     "kar_koru_R": 1.5,
-    "elle_max": 3,                   # senin elle açtığın işlemler için kendi yerin
-    "bot_yedek": 2,                  # botun boş yerlerini sen de kullanabilirsin ama bota her zaman bu kadar yer + parası kalır
+    "elle_max": 5,                   # senin elle açtığın işlemler için yer
+    "bot_yedek": 3,                  # bota her zaman bu kadar işlemin parası ayrılır
     "fren_kaldirac": 3,              # otomatik fren devredeyken kaldıraç
     "fren_min_islem": 12,            # fren için en az kaç bot işlemine bakılır (son 20)
     "ozet_saat": 22,                 # Telegram akşam özeti (İstanbul saati)               # kopya işlemde kâr stop mesafesinin bu katına gelince stop girişe (0 = kapalı)
@@ -901,8 +901,7 @@ def fren_kontrol(book, cfg):
 
 def elle_limit(book, cfg):
     """Senin işlem yerin: kendi elle_max yerin + botun boş duran yerleri (bota her zaman bot_yedek yer kalır)."""
-    n_bot = sum(1 for p in book.get("positions", {}).values() if p.get("mode") != "elle")
-    return cfg.get("elle_max", 3) + max(0, cfg["max_pozisyon"] - n_bot - cfg.get("bot_yedek", 2))
+    return cfg.get("elle_max", 5)
 
 
 def bot_yedek_para(book, cfg, eq):
@@ -999,8 +998,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
         elif book["halted"]:
             why = "bot durmuş durumda (zirveden düşüş koruması)"
         elif sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") + len(manual) >= elle_limit(book, cfg):
-            why = (f"senin işlem yerin dolu ({elle_limit(book, cfg)} yer: kendi {cfg.get('elle_max', 3)} yerin + botun boş yerleri; "
-                   f"bota her zaman {cfg.get('bot_yedek', 2)} yer bırakılıyor)")
+            why = f"senin {elle_limit(book, cfg)} işlem yerin dolu"
         elif sum(p_.get("margin") or 0 for p_ in book["positions"].values()) + sum(m[3].get("_mg", 0) for m in manual) + mg_ \
                 + bot_yedek_para(book, cfg, base) > base * 0.95:
             why = (f"bakiye yetmiyor: açık işlemlerin marjini + bu işlem + botun {cfg.get('bot_yedek', 2)} işlemi için ayrılan "

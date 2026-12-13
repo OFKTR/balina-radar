@@ -63,6 +63,8 @@
   "inanc_boyut": true,
   "coin_karnesi": true,
   "kar_koru_R": 1.5,
+  "elle_max": 5,
+  "bot_yedek": 3,
   "tg_oneri_puan": 75,
   "inanc_kucuk": 0.5,
   "inanc_buyuk": 1.6,
