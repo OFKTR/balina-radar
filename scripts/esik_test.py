@@ -343,7 +343,7 @@ def main():
                                 if eq < pk * .6: dur += 1; break
                             outs.append(eq)
                         outs.sort(); return outs[len(outs) // 2], 100 * sum(1 for o in outs if o < 100) / len(outs)
-                    def V(ad, lev, kw, be=0.0, big=False, ta_f=None, ta_s=None):
+                    def SUR(ad, lev, kw, be=0.0, big=False, ta_f=None, ta_s=None):
                         global LEV
                         LEV = lev; P["be"] = be
                         trs = build(**B, **kw) + (bigev() if big else [])
@@ -360,18 +360,18 @@ def main():
                     MACD = lambda t_, x: (x["h4"] > 0) == (t_["side"] == "LONG")
                     SK = {0: 0.6, 1: 0.85, 2: 1.15, 3: 1.4}
                     rows = [
-                        V("1) İLK VIP SÜRÜMÜ (10 Aralık, 5x)", 5, {}),
-                        V("2) 11 ARALIK (5x, coin karnesi, inanç)", 5, dict(coin_k="blok", conv=True)),
-                        V("3) ŞİMDİKİ (6x, ters balina, 10M, kâr koruma)", 6, K3, 1.5, True),
-                        V("4) şimdiki + MACD uyumu boyut (1.3/0.7)", 6, K3, 1.5, True, ta_s=lambda t_, x: 1.3 if MACD(t_, x) else 0.7),
-                        V("5) şimdiki + sadece MACD uyumluysa gir", 6, K3, 1.5, True, ta_f=MACD),
-                        V("6) şimdiki + trend puanı boyut (0.6→1.4)", 6, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
-                        V("7) şimdiki + en az 2/3 gösterge uyumlu", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 2),
-                        V("8) şimdiki + hiç uyum yoksa girme (0/3)", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 1),
-                        V("9) 8 + trend puanı boyut", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 1, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
-                        V("10) 5x + trend puanı boyut", 5, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
-                        V("11) 4x + trend puanı boyut", 4, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
-                        V("12) 5x + MACD uyumu boyut", 5, K3, 1.5, True, ta_s=lambda t_, x: 1.3 if MACD(t_, x) else 0.7),
+                        SUR("1) İLK VIP SÜRÜMÜ (10 Aralık, 5x)", 5, {}),
+                        SUR("2) 11 ARALIK (5x, coin karnesi, inanç)", 5, dict(coin_k="blok", conv=True)),
+                        SUR("3) ŞİMDİKİ (6x, ters balina, 10M, kâr koruma)", 6, K3, 1.5, True),
+                        SUR("4) şimdiki + MACD uyumu boyut (1.3/0.7)", 6, K3, 1.5, True, ta_s=lambda t_, x: 1.3 if MACD(t_, x) else 0.7),
+                        SUR("5) şimdiki + sadece MACD uyumluysa gir", 6, K3, 1.5, True, ta_f=MACD),
+                        SUR("6) şimdiki + trend puanı boyut (0.6→1.4)", 6, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        SUR("7) şimdiki + en az 2/3 gösterge uyumlu", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 2),
+                        SUR("8) şimdiki + hiç uyum yoksa girme (0/3)", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 1),
+                        SUR("9) 8 + trend puanı boyut", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 1, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        SUR("10) 5x + trend puanı boyut", 5, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        SUR("11) 4x + trend puanı boyut", 4, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        SUR("12) 5x + MACD uyumu boyut", 5, K3, 1.5, True, ta_s=lambda t_, x: 1.3 if MACD(t_, x) else 0.7),
                     ]
                     ref = rows[2]
                     print("\n==================== BÜTÜN SÜRÜMLER (aynı 6 ay, aynı balinalar) ====================")
