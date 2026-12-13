@@ -153,14 +153,6 @@
  ],
  "ac": [
   {
-   "id": 27,
-   "t": 1796948779937,
-   "coin": "BTC",
-   "side": "LONG",
-   "marjin": 10.0,
-   "lev": 6
-  },
-  {
    "id": 29,
    "t": 1796970244360,
    "coin": "xyz:SPCX",
@@ -406,6 +398,15 @@
    "id": 77,
    "t": 1797202891652,
    "coin": "BTC",
+   "side": "LONG",
+   "marjin": 11.4,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 78,
+   "t": 1797202920068,
+   "coin": "ETH",
    "side": "LONG",
    "marjin": 11.4,
    "lev": 10,
