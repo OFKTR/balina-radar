@@ -143,14 +143,6 @@
  ],
  "ac": [
   {
-   "id": 8,
-   "t": 1796913717808,
-   "coin": "BTC",
-   "side": "LONG",
-   "marjin": 10.0,
-   "lev": 10
-  },
-  {
    "id": 9,
    "t": 1796913862296,
    "coin": "FIGHT",
@@ -386,6 +378,15 @@
    "id": 61,
    "t": 1797187833217,
    "coin": "ETH",
+   "side": "SHORT",
+   "marjin": 11.3,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 62,
+   "t": 1797188272174,
+   "coin": "BTC",
    "side": "SHORT",
    "marjin": 11.3,
    "lev": 10,
