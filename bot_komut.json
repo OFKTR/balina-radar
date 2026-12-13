@@ -373,6 +373,15 @@
    "marjin": 11.3,
    "lev": 10,
    "takip": true
+  },
+  {
+   "id": 57,
+   "t": 1797186985011,
+   "coin": "ETH",
+   "side": "SHORT",
+   "marjin": 20.0,
+   "lev": 10,
+   "takip": true
   }
  ]
 }
