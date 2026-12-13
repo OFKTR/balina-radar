@@ -326,6 +326,15 @@
    "marjin": 10.0,
    "lev": 6,
    "takip": true
+  },
+  {
+   "id": 50,
+   "t": 1797179035409,
+   "coin": "XLM",
+   "side": "LONG",
+   "marjin": 20.6,
+   "lev": 10,
+   "takip": true
   }
  ]
 }
