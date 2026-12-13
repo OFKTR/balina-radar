@@ -1426,7 +1426,9 @@ def oneriler_py(vip, data, mids, cls):
             - max(0, kacti - 1) * 4 - (15 if ters > o["usd"] else 6 if ters > o["usd"] * .5 else 0)
         o.update(sc=round(max(0, min(100, sc))), px=px, ent=ent, kacti=kacti, ters=ters, ok=kacti <= 3 and ters <= o["usd"])
         out.append(o)
-    return sorted(out, key=lambda o: (-o["ok"], -o["sc"]))
+    out.sort(key=lambda o: (-o["ok"], -o["sc"]))
+    gor = set()
+    return [o for o in out if not (o["coin"] in gor or gor.add(o["coin"]))]           # her coinde sadece en güçlü taraf
 
 
 def tg_oneriler(st, vip, data, mids, cfg):

@@ -576,8 +576,10 @@ function rNews(){
  const f={all:()=>1,big:n=>n.big,open:n=>n.kind=="open"||n.kind=="flip",close:n=>n.kind=="close",hedge:n=>n.hedge,oran:n=>n.type=="oran",sinyal:n=>n.type=="sinyal",toplu:n=>n.type=="toplu"}[nf];
  const ns=D.news.filter(n=>(!nc||n.coin==nc)&&f(n));
  if(!ns.length)return h+`<div class="empty">Bu filtrede haber yok.<br><small>Haberler ${usd(D.config?.MIN_NEWS_USD||25e4)} ve üstü işlemlerden oluşur.</small></div>`;
- let last="";for(const n of ns){const d=dayName(n.t);if(d!=last){h+=`<div class="day">${d}</div>`;last=d}h+=newsItem(n)}
+ let last="";for(const n of ns.slice(0,nLim)){const d=dayName(n.t);if(d!=last){h+=`<div class="day">${d}</div>`;last=d}h+=newsItem(n)}
+ if(ns.length>nLim)h+=`<button class="more" style="margin:6px 0 10px" onclick="nLim+=60;render()">Daha fazla göster (${ns.length-nLim} haber daha)</button>`;
  return h}
+let nLim=60;
 
 /* ---------------- BALİNALAR */
 function rWhales(){
@@ -634,8 +636,8 @@ function posCard(p){
  const lo=Math.min(p.stop,p.entry,now),hi=Math.max(p.stop,p.entry,now)*1.0001,pos=v=>((v-lo)/(hi-lo||1)*100).toFixed(1);
  const t=p.trigger||{},who=(t.addrs||[]).map(a=>a.slice(0,6)+"…").join(" + ");
  const kalan=Math.abs((now-p.stop)/now*100);
- return `<div class="card pos"><div class="top">${av(p.coin)}<div style="flex:1;min-width:0"><div class="nm">${esc(nm(p.coin))}${badge(p.coin)} <span class="${L?"g":"r"}" style="font-size:14px">${L?"LONG":"SHORT"}</span> <span class="m" style="font-size:13px;font-weight:500">${p.lev}x</span></div>
- <div class="sub">${p.mode=="elle"?`<span class="tag" style="color:var(--y)">👤 senin</span>${p.takip?` · balinayla (${p.cohort_n}) çıkacak`:" · kapatmak sende"}`:`<span class="tag">🤖 bot</span> ${esc(p.mode||"")}${who?` · ${who}`:""}`} · ${ago(p.t)}</div></div>
+ return `<div class="card pos"><div class="top">${av(p.coin)}<div style="flex:1;min-width:0"><div class="nm">${esc(nm(p.coin))}${badge(p.coin)} <span style="white-space:nowrap"><span class="${L?"g":"r"}" style="font-size:14px">${L?"LONG":"SHORT"}</span> <span class="m" style="font-size:13px;font-weight:500">${p.lev}x</span></span></div>
+ <div class="sub">${p.mode=="elle"?`<span class="tag" style="color:var(--y)">👤 senin</span> ${p.takip?`balinayla çıkacak`:"kapatmak sende"}`:`<span class="tag">🤖 bot</span> balinayla çıkacak`} · ${ago(p.t)}</div></div>
  <div class="pnl num ${p.upnl>=0?"g":"r"}">${money(p.upnl)}<small>${pct(pp,1)} marjine göre</small></div></div>
  <div class="track"><div class="ln"></div><div class="mk" style="left:${pos(p.stop)}%" title="stop"></div><div class="mk" style="left:${pos(p.entry)}%;background:var(--txt)" title="giriş"></div><div class="now ${p.upnl>=0?"g":"r"}" style="left:${pos(now)}%;background:currentColor"></div></div>
  <div class="trl"><span>Stop <b>${px(p.stop)}</b></span><span>Giriş <b>${px(p.entry)}</b></span><span>Şimdi <b>${px(now)}</b></span></div>
@@ -696,8 +698,7 @@ function rBot2(){
  const canli=LA&&Date.now()-LA.t<30e3,eqv=canli?LA.eq:(b.equity??0),pnlv=canli&&b.start?eqv-b.start:b.pnl,pctv=canli&&b.start?(eqv/b.start-1)*100:b.pnl_pct;
  const day=b.day_pnl!=null?b.day_pnl:null;
  let h=`<div class="card hero" style="--glow:${(b.pnl||0)>=0?"#3ee6b822":"#ff7b6b22"}"><div class="ttl"><span>Bakiye</span><span class="pill ${stt[0]}" style="margin:0">${stt[1]}</span></div>
- <div class="bal" style="margin-top:8px"><div><div class="big num">$${eqv.toFixed(2)}</div><div class="chg num ${(pnlv||0)>=0?"g":"r"}">${money(pnlv)} · ${pct(pctv,1)} başlangıçtan beri</div></div>
- <div style="text-align:right;font-size:12px;color:var(--mut)">${b.trades||0} işlem kapandı<br>kazanma ${b.win_rate!=null?"%"+b.win_rate:"–"}</div></div>
+ <div class="bal" style="margin-top:8px"><div><div class="big num">$${eqv.toFixed(2)}</div><div class="chg num ${(pnlv||0)>=0?"g":"r"}">${money(pnlv)} · ${pct(pctv,1)} başlangıçtan beri</div><div style="font-size:12px;color:var(--mut);margin-top:4px">${b.trades||0} işlem kapandı · %${b.win_rate??"–"}'si kârlı</div></div></div>
  ${eqChart(b,eqv)}
  <div class="slots">${Array.from({length:mx},(_,i)=>`<i class="${i<pB.length?"on"+(isS(pB[i].coin)?" hs":""):""}"></i>`).join("")}<i class="gap"></i>${Array.from({length:em},(_,i)=>`<i class="${i<pS.length?"on sn":""}"></i>`).join("")}</div>
  <div class="slotl"><span>🤖 bot ${pB.length}/${mx} · 👤 sen ${pS.length}/${em}</span><span>${canli?'<span class="g">● canlı</span> · borsadan anlık':"bot verisi "+ago(BOT.updated)}</span></div>
@@ -717,7 +718,7 @@ function rBot2(){
   if(or)L.push(`⭐ Şu an en güçlü öneri <b>${esc(nm(or.coin))} <span class="${or.side=="LONG"?"g":"r"}">${or.side}</span></b> (puan ${or.sc}). ${bos>0?`Senin ${bos} boş yerin var.`:`Girmek için önce bir elle işlemini kapatman lazım (${pS.length}/${em} dolu).`} <a href="#" onclick="acHazir('${or.coin}','${or.side}');return false" style="color:var(--y)">Aç</a>`);
   if(L.length)h+=`<div class="grp"><h2>🧠 Asistan</h2><span class="n">anlık yorum · tavsiye değil, karar senin</span></div><div class="card astc">${L.map(x=>`<div class="al">${x}</div>`).join("")}</div>`}
  const kr=b.karne;
- if(kr){const kc=(k,ad,ik)=>{const w=k.n?Math.round(k.kazanan/k.n*100):0;return `<div class="krn"><div class="kh">${ik} ${ad}</div><div class="kv num ${k.net>=0?"g":"r"}">${k.net>=0?"+":"−"}$${Math.abs(k.net).toFixed(2)}</div><div class="ks">${k.n} işlem · %${w} kazanan${k.n?`<br>en iyi ${money(k.en_iyi)} · en kötü ${money(k.en_kotu)}`:""}</div></div>`};
+ if(kr){const kc=(k,ad,ik)=>{const w=k.n?Math.round(k.kazanan/k.n*100):0;return `<div class="krn"><div class="kh">${ik} ${ad}</div><div class="kv num ${k.net>=0?"g":"r"}">${k.net>=0?"+":"−"}$${Math.abs(k.net).toFixed(2)}</div><div class="ks">${k.n} işlem · %${w} kazanan${k.n?`<br><br>en iyi <span class="g">${money(k.en_iyi)}</span><br>en kötü <span class="${k.en_kotu<0?"r":"g"}">${money(k.en_kotu)}</span>`:""}</div></div>`};
   h+=`<div class="grp"><h2>Karne</h2><span class="n">kapanan işlemler · ücret düşülmüş</span></div><div class="krw">${kc(kr.bot,"Bot","🤖")}${kc(kr.sen,"Sen","👤")}</div>`}
  if(b.fren)h+=`<div class="hline" style="margin-top:10px;color:var(--y)">🧯 <span><b>Otomatik fren devrede.</b> Botun son ${b.fren_bilgi?.n} işlemi toplam ${money(b.fren_bilgi?.toplam)}. Yeni işlemler ${cfg.fren_kaldirac||3}x açılıyor, toplam artıya dönünce kendiliğinden kalkar.</span></div>`;
  else if(b.fren_bilgi)h+=`<div class="note" style="margin-top:8px">🧯 Otomatik fren: botun son ${b.fren_bilgi.n} işlemi ${money(b.fren_bilgi.toplam)}. En az ${cfg.fren_min_islem||12} işlemden sonra toplam zarara düşerse kaldıraç ${cfg.fren_kaldirac||3}x'e iner.</div>`;
@@ -739,7 +740,7 @@ function rBot2(){
  if(hist.length)h+=`<details class="fold"><summary>İşlem geçmişi <span>${hist.length} işlem</span></summary><div class="in">${hist.slice(0,40).map(x=>`<div class="hist"><span><b>${esc(nm(x.coin))}</b>${badge(x.coin)} <span class="${x.side=="LONG"?"g":"r"}">${x.side}</span> <span class="m">${x.lev}x · ${dayName(x.t_close)} ${clock(x.t_close)}</span></span><b class="num ${x.pnl>=0?"g":"r"}">${money(x.pnl)}</b><div class="rs"><span>marjine göre ${pct(x.pct,0)}</span><span>${esc(x.reason||"")}</span></div></div>`).join("")}</div></details>`;
  const ev=b.events||[];
  if(ev.length)h+=`<details class="fold"><summary>Bot günlüğü <span>son ${Math.min(ev.length,30)} kayıt</span></summary><div class="in">${ev.slice(0,30).map(e=>`<div class="row" style="font-size:12.5px"><span class="m" style="width:44px">${clock(e.t)}</span><span style="flex:1">${esc(e.text)}</span></div>`).join("")}</div></details>`;
- h+=`<details class="fold"><summary>Kurallar ve ayarlar <span>${esc(cfg.mod||"")}</span></summary><div class="in" style="font-size:13.5px;line-height:1.6">
+ h+=`<details class="fold"><summary>Kurallar ve ayarlar <span>${cfg.mod=="gercek"?"gerçek para":"sanal para"} · ${cfg.vip_kaldirac||6}x</span></summary><div class="in" style="font-size:13.5px;line-height:1.6">
  <b>Ne zaman girer?</b><br>• İlk ${cfg.ust_coin_sayisi||20} kripto: ${cfg.ust_pencere_saat||2} saat içinde ${cfg.ust_min_balina||2} balina, her biri ${usd(cfg.ust_min_usd||1e6)}+<br>• ${(cfg.ust_coin_sayisi||20)+1}–${cfg.coin_siniri||100}. kripto: tek balina ${usd(cfg.alt_min_usd||1e5)}+<br>${cfg.hisse_modu?`• İlk ${cfg.hisse_siniri||50} hisse/emtia: tek balina ${usd(cfg.hisse_min_usd||25e4)}+${cfg.hisse_haftasonu?" (cuma 23:00 – pazartesi 17:30 arası yeni hisse işlemi yok)":""}<br>`:""}• Balinanın o alandaki (kripto/hisse) kopya karnesi eksideyse girmez · o coinde (60 gün, en az 2 kopya) zarar ettiriyorsa girmez<br>• İnanç: balina hesabının %5'inden azını koyduysa ${cfg.inanc_kucuk??0.5}x, %20'sinden fazlasını koyduysa ${cfg.inanc_buyuk??1.6}x büyüklük (stop mesafesi aynı kalır)<br>• Takip edilen başka balinalar aynı coinde ters yönde daha büyük pozisyondaysa girmez<br>• Büyük balina: tek balina 10 dakika içinde ${usd(cfg.buyuk_kripto_usd||1e7)}+ açarsa ilk 20 coinde de ikinci balina beklenmez<br>• · hedge'leri kopyalamaz · fiyat %${cfg.vip_gec_kalma}'den fazla kaçtıysa ya da ${cfg.vip_gecerlilik_dk} dk geçtiyse girmez
  <br><br><b>Büyüklük ve risk</b><br>• ${cfg.vip_kaldirac}x izole · işlem başı bakiyenin ~%${((cfg.marjin_yuzde||15)*(cfg.vip_boyut||.73)).toFixed(0)}'i marjin · en fazla ${mx} işlem, aynı yönde ${cfg.max_ayni_yon}<br>• Stop borsada: işlem başı en fazla %${cfg.islem_max_kayip_yuzde} kayıp · günlük %${cfg.gunluk_max_kayip_yuzde} · zirveden %${cfg.toplam_max_dusus_yuzde} düşüşte her şey kapanır
  <br><br><b>Çıkış</b><br>• Balina azalttıkça azaltır, kapatınca kapatır · stop
@@ -814,7 +815,7 @@ function oneriler(cls){
   let sc=best+Math.min(15,(o.who.length-1)*8)+(inanc>=.2?6:inanc<.05?-8:0)-Math.max(0,kacti-1)*4-(ters>o.usd?15:ters>o.usd*.5?6:0);
   sc=Math.round(Math.max(0,Math.min(100,sc)));
   out.push({...o,px:px_,ent,kacti,ters,sc,inanc,ok:kacti<=3&&ters<=o.usd})}
- return out.sort((a,b)=>b.ok-a.ok||b.sc-a.sc)}
+ out.sort((a,b)=>b.ok-a.ok||b.sc-a.sc);const gor=new Set();return out.filter(o=>!gor.has(o.coin)&&gor.add(o.coin))}
 
 function gPu(g){if(!g)return `<span class="gp n">–</span>`;if(g.bad)return `<span class="gp b" title="Bu balina bu alanda zarar ettirdi">✕</span>`;return `<span class="gp ${g.s>=70?"h":g.s>=50?"m":"n"}">${g.s}</span>`}
 function posSatir(p,w,g){const L=p.side=="LONG",cur=live[p.coin],ch=cur&&p.entry?(cur/p.entry-1)*100*(L?1:-1):null;
@@ -850,7 +851,7 @@ function shM(x){shV.m=x;shCiz()}function shK(x){shV.k=x;shCiz()}
 function shGit(t){const v=shV;if(!v)return;window.open(acURL(v.coin,v.side,v.m,v.k,t),"_blank","noopener");document.getElementById("sheet")?.remove();shV=null}
 function oneriKart(o,i){const L=o.side=="LONG";
  return `<div class="sigl" style="grid-template-columns:30px 1fr auto"><span class="pu" style="width:30px;height:30px;font-size:13px;border-radius:9px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);font-family:var(--disp);font-weight:780;color:${o.sc>=70?"var(--g)":o.sc>=50?"var(--y)":"var(--mut)"}">${o.sc}</span>
- <span><b>${esc(nm(o.coin))}</b> <span class="${L?"g":"r"}">${o.side}</span> <span class="m">· ${o.who.length} güvenilir balina · ${usd(o.usd)}</span><br><span class="m" style="font-size:12px">balinaların girişi ${px(o.ent)} · şimdi ${px(o.px)} · ${o.kacti>=0?"%"+o.kacti.toFixed(1)+" lehine gitmiş":"%"+(-o.kacti).toFixed(1)+" aleyhine"}${o.ters>0?` · tersinde ${usd(o.ters)}`:""}</span>
+ <span><b>${esc(nm(o.coin))}</b> <span class="${L?"g":"r"}">${o.side}</span> <span class="m">· ${o.who.length} güvenilir balina · ${usd(o.usd)}</span><br><span class="m" style="font-size:12px">balinaların girişi ${px(o.ent)} · şimdi ${px(o.px)} · ${Math.abs(o.kacti)<.05?"fiyat aynı yerde":o.kacti>0?"%"+o.kacti.toFixed(1)+" lehine gitmiş":"%"+(-o.kacti).toFixed(1)+" aleyhine"}${o.ters>0?` · tersinde ${usd(o.ters)}`:""}</span>
  ${o.ok?"":`<br><span class="m" style="font-size:12px;color:var(--y)">${o.kacti>3?"fiyat çok kaçmış, geç kalınmış olabilir":"başka balinalar ters yönde daha büyük"}</span>`}</span>
  <button class="btn" style="flex:0 0 auto;padding:7px 12px" onclick="acHazir('${o.coin}','${o.side}')">Aç</button></div>`}
 function oneriBolum(cls){if(!BOT?.vip)return "";const r=oneriler(cls).slice(0,10);
@@ -869,7 +870,7 @@ function rMarket(cls){
  const rows=Object.values(agg).filter(a=>a.L+a.S>0).sort((a,b)=>((rec[b.coin]?.sc||0)-(rec[a.coin]?.sc||0))||((b.L+b.S)-(a.L+a.S)));
  const tL=rows.reduce((s,a)=>s+a.L,0),tS=rows.reduce((s,a)=>s+a.S,0),lp=tL+tS?tL/(tL+tS)*100:50;
  let h=`<div class="headline">${cls=="hisse"?"Hisselerde":"Kriptoda"} <span class="${lp>=50?"g":"r"}">%${Math.round(lp>=50?lp:100-lp)} ${lp>=50?"long":"short"}</span><span class="q">${cls=="hisse"?"trade[XYZ] · NVIDIA, S&amp;P 500, altın, petrol…":"hacme göre ilk "+(BOT?.cfg?.coin_siniri||100)+" coin"} · ${rows.length} piyasada balina var</span></div>
- <div class="tide" style="margin:2px 0 6px"><span>Long<b class="num">${usd(tL)}</b></span><span>Short<b class="num">${usd(tS)}</b></span></div>`;
+ <div class="tide" style="margin:6px 2px 6px"><span>Long<b class="num">${usd(tL)}</b></span><span>Short<b class="num">${usd(tS)}</b></span></div>`;
  h+=oneriBolum(cls);
  h+=`<div class="grp"><h2>${cls=="hisse"?"Hisseler":"Coinler"}</h2><span class="n">önerisi olanlar üstte</span></div>`;
  if(!rows.length)return h+`<div class="empty">Şu an balinaların açık pozisyonu yok.</div>`;
@@ -890,7 +891,7 @@ function rWhales3(){
  let h=`<div class="note" style="margin-top:4px"><b>Güvenilirlik</b> (0–100): balinayı son 30 günde botun kurallarıyla kopyalasaydık ne kazanırdık (kopya karnesi, ağırlığı %65) + balinanın kendi puanı (%35). Kripto ve hisse ayrı hesaplanır, en iyisi gösterilir. Karnesi eksi olan o alanda kopyalanmaz.</div>
  <div class="card">${rows.filter(x=>!x.bad).map((x,i)=>{const w=W[x.v.addr],np=(w?.pos||[]).filter(p=>!p.is_hedge).length;
   const op=wOpen.has(x.v.addr),ps=(w?.pos||[]).slice().sort((a,b)=>b.usd-a.usd);
-  return `<div class="wrow tap ${op?"op":""}" onclick="wOpen.has('${x.v.addr}')?wOpen.delete('${x.v.addr}'):wOpen.add('${x.v.addr}');render()"><div class="pu" style="color:${x.best>=70?"var(--g)":x.best>=50?"var(--y)":"var(--mut)"}">${x.best}</div><div class="a">${i+1}. ${esc(x.v.name||"Balina #"+x.v.rank)} <small>${tag(x.k,"kripto")} ${tag(x.hh,"hisse")} · ${np} açık işlem</small></div><div class="k"><small>puan ${x.v.puan??"–"}</small><span class="chev">›</span></div></div>
+  return `<div class="wrow tap ${op?"op":""}" onclick="wOpen.has('${x.v.addr}')?wOpen.delete('${x.v.addr}'):wOpen.add('${x.v.addr}');render()"><div class="pu" style="color:${x.best>=70?"var(--g)":x.best>=50?"var(--y)":"var(--mut)"}">${x.best}</div><div class="a">${i+1}. ${esc(x.v.name||"Balina #"+x.v.rank)} <small>${tag(x.k,"kripto")} ${tag(x.hh,"hisse")}</small></div><div class="k" style="display:flex;align-items:center;gap:6px;white-space:nowrap"><small style="text-align:right;line-height:1.45">${np} işlem<br>puan ${x.v.puan??"–"}</small><span class="chev">›</span></div></div>
   ${op?`<div class="wpos">${ps.length?ps.map(p=>posSatir({...p},{name:nm(p.coin),addr:""},guvenilir(x.v,isS(p.coin)?"hisse":"kripto"))).join(""):`<div class="m" style="padding:10px 4px;font-size:13px">Şu an açık işlemi yok.</div>`}<div style="padding:8px 4px 2px;font-size:12px"><a href="https://hypurrscan.io/address/${x.v.addr}" target="_blank" rel="noopener" style="color:var(--mut)">Cüzdanı Hypurrscan'de aç (${short(x.v.addr)})</a></div></div>`:""}`}).join("")}</div>`;
  const bad=rows.filter(x=>x.bad);
  if(bad.length)h+=`<details class="fold"><summary>Hiç kopyalanmayanlar <span>${bad.length} balina · kripto ve hissede zarar ettirdi</span></summary><div class="in">${bad.map(x=>`<div class="wrow"><div class="pu">${x.v.puan??"–"}</div><div class="a">${esc(x.v.name||"Balina #"+x.v.rank)}<small>${tag(x.k,"kripto")} ${tag(x.hh,"hisse")}</small></div><div class="k"></div></div>`).join("")}</div></details>`;
@@ -899,10 +900,10 @@ function rWhales3(){
 
 /* ---------------- REHBER */
 function rHelp(){return `<div class="card help">
-<h3>🐋 Bu site ne?</h3>Hyperliquid'deki seçilmiş ${D?.whale_count||50} büyük hesabı ("balina") ve bu balinaları kopyalayan botu gösterir. Hyperliquid'de herkesin pozisyonu herkese açık olduğu için balinaların ne yaptığını gerçekten görebiliyoruz.<br><b>Bot</b>: bakiye, açık işlemler, Kapat butonları, botun gördüğü yeni balina girişleri. <b>Kripto</b>: balinaların coinlerde nerede durduğu. <b>Hisseler</b>: NVIDIA, S&amp;P 500, altın gibi trade[XYZ] piyasaları. <b>Balinalar</b>: kriptoda ve hissede güvenilir balinalar (kopya karnesine göre). <b>Haberler</b>: balinaların son işlemleri.
-<h3>Balinalar nasıl seçiliyor?</h3>Hesabında en az 1M$ olan, tüm zamanlarda en az 1M$ kazanmış ve son ayda kârda olan hesaplar. Ayda %200'den fazla kazanan "şanslı kumarbazlar" ve piyasa yapıcı botlar elenir. Liste 6 saatte bir yenilenir.
+<h3>🐋 Bu site ne?</h3>Hyperliquid'deki seçilmiş ${D?.whale_count||50} büyük hesabı ("balina") ve bu balinaları kopyalayan botu gösterir. Hyperliquid'de herkesin pozisyonu herkese açık olduğu için balinaların ne yaptığını gerçekten görebiliyoruz.<br><b>Bot</b>: bakiye ve grafiği, asistanın yorumları, bot ve senin karnen, açık işlemler, Kapat butonları. <b>Kripto</b>: balinaların coinlerde nerede durduğu. <b>Hisseler</b>: NVIDIA, S&amp;P 500, altın gibi trade[XYZ] piyasaları. <b>Balinalar</b>: kriptoda ve hissede güvenilir balinalar (kopya karnesine göre). <b>Haberler</b>: balinaların son işlemleri.
+<h3>Balinalar nasıl seçiliyor?</h3>Hesabında en az 1M$ olan, tüm zamanlarda en az 1M$ kazanmış ve son ayda kârda olan hesaplar. Ayda %200'den fazla kazanan "şanslı kumarbazlar" ve piyasa yapıcı botlar elenir. Liste birkaç dakikada bir yenilenir.
 <h3>Yeşil/kırmızı çubuk</h3><b class="g">%95</b> | <b class="r">%5</b> = o coine balinaların koyduğu paranın %95'i long tarafında. Altında kaç balinanın long, kaçının short olduğu da yazar. <b>Para ve balina sayısı aynı yönü gösteriyorsa</b> sinyal daha güçlüdür, çünkü %95'i tek bir dev balina da yapıyor olabilir.
-<h3>🛡️ Hedge'ler çıkarılınca</h3>Balinaların sigorta amaçlı açtığı ters pozisyonlar çıkarıldıktan sonraki gerçek yön. Çubuk %60 LONG gösterip hedge satırı %90 LONG diyorsa, shortların çoğu sigortadır ve balinalar aslında long düşünüyor demektir. Ayrıntılar Hedge sekmesinde.
+<h3>🛡️ Hedge</h3>Balinanın asıl yönünü sigortalamak için açtığı ters pozisyon. Bot hedge'leri kopyalamaz; listelerde “hedge” etiketiyle gösterilir.
 <h3>Etiketler</h3><span class="pill L">Güçlü LONG</span> hedge hariç paranın en az %80'i long, balina sayısı da aynı yönde ve en az 3 balina var.<br><span class="pill L">LONG ağırlıklı</span> hedge hariç paranın en az %65'i long.<br><span class="pill N">Kararsız</span> balinalar bölünmüş.
 <h3>Ortalama giriş</h3>Balinaların o pozisyona girdiği ortalama fiyat. Fiyat girişten %8'den fazla uzaklaştıysa "geç kalınmış olabilir" uyarısı çıkar.
 <h3>Haberler</h3>${usd(D?.config?.MIN_NEWS_USD||25e4)} ve üstü işlemler gösterilir. 🚨 = ${usd(D?.config?.BIG_NEWS_USD||5e6)} ve üstü dev işlemler. 🛡️ "hedge olabilir" = balinanın ana yönünün tersine açılmış işlem.
