@@ -51,7 +51,11 @@ DEFAULTS = {
     "gunluk_max_kayip_yuzde": 15,    # gün içinde bu kadar kayıpta yeni işlem açma
     "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
     "stop_sonrasi_bekle_saat": 6,
-    "kar_koru_R": 1.5,               # kopya işlemde kâr stop mesafesinin bu katına gelince stop girişe (0 = kapalı)
+    "kar_koru_R": 1.5,
+    "elle_max": 3,                   # senin elle açtığın işlemler için ayrı yer (botun yerlerini doldurmaz)
+    "fren_kaldirac": 3,              # otomatik fren devredeyken kaldıraç
+    "fren_min_islem": 12,            # fren için en az kaç bot işlemine bakılır (son 20)
+    "ozet_saat": 22,                 # Telegram akşam özeti (İstanbul saati)               # kopya işlemde kâr stop mesafesinin bu katına gelince stop girişe (0 = kapalı)
     "tg_oneri_puan": 75,             # Telegram'a bu puan ve üstü öneriler gider    # bir coinde stop olunca o coine bu kadar saat girme
     "max_ayni_yon": 3,               # aynı yönde (hepsi long ya da hepsi short) en fazla kaç işlem
     "trend_teyidi": True,            # fiyat 1 saatlik 50 mumluk ortalamanın ters tarafındaysa girme (skor 80+ hariç)
@@ -404,12 +408,14 @@ def close_part(book, be, coin, frac_of_now, px, reason, at_px=None):
     if full or pos["sz"] * px < 1:
         if hasattr(be, "cancel"):
             be.cancel(coin, pos.get("sl_oid"))
-        res = pos["realized"]
+        res = pos["realized"] - pos.get("giris_ucret", 0)
         book["history"].insert(0, {"coin": coin, "side": pos["side"], "lev": pos["lev"], "entry": pos["entry"],
                                    "t_open": pos["t"], "t_close": now_ms(), "exit_px": fill,
                                    "pnl": round(res, 2), "margin": pos["margin"],
                                    "pct": round(res / pos["margin"] * 100, 1) if pos["margin"] else 0,
-                                   "reason": reason, "score": pos.get("score"), "exits": pos["exits"]})
+                                   "reason": reason, "score": pos.get("score"), "exits": pos["exits"],
+                                   "mode": pos.get("mode"), "kim": "sen" if pos.get("mode") == "elle" else "bot",
+                                   "takip": bool(pos.get("takip"))})
         del book["history"][300:]
         vip_record(book, pos, res, coin)
         del book["positions"][coin]
@@ -425,7 +431,8 @@ def sinif(coin):
 
 def vip_record(book, pos, res, coin=None):
     """Kopya işlemi kapandı: o balinanın o sınıftaki (kripto/hisse) canlı karnesine yaz."""
-    if not pos.get("follow_only") and pos.get("mode") != "vip" or not pos.get("cohort") or pos.get("elle"):
+    if not pos.get("follow_only") and pos.get("mode") != "vip" or not pos.get("cohort") or pos.get("elle") \
+            or pos.get("mode") == "elle":
         return
     for a in pos["cohort"]:
         k = book.setdefault("vip_karne", {}).setdefault(f"{sinif(coin or pos.get('coin'))}:{a}", {"n": 0, "ret": 0.0, "pnl": 0.0})
@@ -484,10 +491,10 @@ def manage(book, be, coins, mids, whale_pos, cfg):
             if be.name == "sanal":
                 close_part(book, be, coin, 1.0, px, "stop", at_px=pos["stop"])
             else:
-                res = (pos["stop"] - pos["entry"]) * pos["sz"] * s
+                res = (pos["stop"] - pos["entry"]) * pos["sz"] * s - pos["sz"] * pos["stop"] * FEE
                 pos["exits"].append({"t": now_ms(), "px": pos["stop"], "sz": pos["sz"], "pnl": round(res, 4),
                                      "reason": "borsadaki stop"})
-                pos["realized"] = pos.get("realized", 0) + res
+                pos["realized"] = pos.get("realized", 0) + res - pos.get("giris_ucret", 0)
                 pos["sz"] = 0
                 book["history"].insert(0, {"coin": coin, "side": pos["side"], "lev": pos["lev"],
                                            "entry": pos["entry"], "t_open": pos["t"], "t_close": now_ms(),
@@ -495,7 +502,8 @@ def manage(book, be, coins, mids, whale_pos, cfg):
                                            "margin": pos["margin"],
                                            "pct": round(pos["realized"] / pos["margin"] * 100, 1),
                                            "reason": "borsadaki stop", "score": pos.get("score"),
-                                           "exits": pos["exits"]})
+                                           "exits": pos["exits"], "mode": pos.get("mode"),
+                                           "kim": "sen" if pos.get("mode") == "elle" else "bot", "takip": bool(pos.get("takip"))})
                 vip_record(book, pos, pos["realized"], coin)
                 del book["positions"][coin]
                 log(book, f"{coin} borsadaki stop ile kapandı (~{pos['realized']:+.2f}$)")
@@ -542,7 +550,7 @@ def manage(book, be, coins, mids, whale_pos, cfg):
             # kârı koruyan stop: kâr stop mesafesinin kar_koru_R katına ulaşınca stop girişe (+ücret payı) çekilir.
             # 6 ay testi: 1.5x ile iki dönemde de daha iyi, düşüş artmadı.
             kk = cfg.get("kar_koru_R", 0)
-            if kk and pos.get("mode") != "elle" and not pos.get("korundu") and R >= kk:
+            if kk and (pos.get("mode") != "elle" or pos.get("takip")) and not pos.get("korundu") and R >= kk:
                 ns = pos["entry"] * (1 + 0.003 * s)
                 if (ns - pos["stop"]) * s > 0 and (px - ns) * s > 0:
                     pos["stop"] = ns
@@ -853,6 +861,43 @@ def find_entries(book, coins, mids, cfg, st, t0):
     return out
 
 
+def kim_doldur(book):
+    """Eski geçmiş kayıtlarında kimin açtığı yok: olay kaydındaki '[elle] COIN ... AÇILDI' satırından bul."""
+    for h in book.get("history", []):
+        if h.get("kim"):
+            continue
+        sen = any(e["text"].startswith(f"[elle] {h['coin']} ") and "AÇILDI" in e["text"]
+                  and abs(e["t"] - h["t_open"]) < 5 * 60_000 for e in book.get("events", []))
+        h["kim"] = "sen" if sen or h.get("mode") == "elle" else "bot"
+
+
+def karne(book):
+    out = {}
+    for kim in ("bot", "sen"):
+        hs = [h for h in book.get("history", []) if h.get("kim") == kim]
+        out[kim] = {"n": len(hs), "kazanan": sum(1 for h in hs if h["pnl"] > 0), "net": round(sum(h["pnl"] for h in hs), 2),
+                    "en_iyi": round(max([h["pnl"] for h in hs] or [0]), 2), "en_kotu": round(min([h["pnl"] for h in hs] or [0]), 2)}
+    return out
+
+
+def fren_kontrol(book, cfg):
+    """Otomatik fren: botun son 20 işleminin (en az fren_min_islem) toplamı zarardaysa kaldıraç fren_kaldirac'a iner.
+    Toplam tekrar artıya geçince normale döner. Senin elle işlemlerin hesaba katılmaz."""
+    hs = [h for h in book.get("history", []) if h.get("kim") == "bot" and h.get("t_close", 0) >= book.get("fren_baslangic", 0)][:20]
+    eski = bool(book.get("fren"))
+    if len(hs) >= cfg.get("fren_min_islem", 12):
+        top = sum(h["pnl"] for h in hs)
+        book["fren"] = top < 0
+        book["fren_bilgi"] = {"n": len(hs), "toplam": round(top, 2)}
+    else:
+        book["fren"] = False
+        book["fren_bilgi"] = {"n": len(hs), "toplam": round(sum(h["pnl"] for h in hs), 2)}
+    if book["fren"] != eski:
+        log(book, ("FREN DEVREDE: botun son {n} işlemi toplam {t:.2f}$ zararda, yeni işlemler {k}x açılacak"
+                   if book["fren"] else "Fren kalktı: botun son {n} işlemi toplam {t:+.2f}$, kaldıraç normale döndü {k}x")
+            .format(n=len(hs), t=book["fren_bilgi"]["toplam"], k=cfg["fren_kaldirac"] if book["fren"] else cfg["vip_kaldirac"]))
+
+
 def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     book["_name"] = name
     eq = be.equity()
@@ -864,6 +909,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     if book["day"]["date"] != today:
         book["day"] = {"date": today, "start": eq}
     book["peak"] = max(book.get("peak", eq), eq)
+    kim_doldur(book)
+    fren_kontrol(book, cfg)
 
     # elle kapatma istekleri (sitedeki buton → GitHub isteği → bot_komut.json)
     done = st.setdefault("komut_done", [])
@@ -939,8 +986,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             why = "bu coinde zaten botun açık işlemi var"
         elif book["halted"]:
             why = "bot durmuş durumda (zirveden düşüş koruması)"
-        elif len(book["positions"]) >= cfg["max_pozisyon"]:
-            why = f"en fazla {cfg['max_pozisyon']} işlem sınırı dolu"
+        elif sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") + len(manual) >= cfg.get("elle_max", 3):
+            why = f"senin için ayrılan {cfg.get('elle_max', 3)} işlem yeri dolu (botun {cfg['max_pozisyon']} yeri ayrı)"
         elif not (5 <= mg_ <= 0.5 * base):
             why = f"tutar 5$ ile bakiyenin yarısı ({0.5 * base:.0f}$) arasında olmalı"
         elif not (1 <= lv_ <= 10):
@@ -950,8 +997,18 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
         if why:
             log(book, f"elle açma isteği reddedildi ({coin} {side}): {why}")
             continue
+        addrs = []
+        if k.get("takip"):                                       # balinayla birlikte çık: şu an bu işlemde olan balinalar
+            seed = st.get("_vip_seed", {})
+            for a, ps in whale_pos.items():
+                if any(p_["coin"] == coin and p_["side"] == side and not p_.get("hedge") for p_ in ps) \
+                        and not vip_status(book, a, cfg, seed, sinif(coin))[2]:
+                    addrs.append(a)
+            if not addrs:
+                log(book, f"elle açma ({coin} {side}): şu an bu işlemde güvenilir balina yok, balina takibi olmadan açılıyor")
         manual.append((1000, coin, coins.get(coin) or {"coin": coin},
-                       {"side": side, "whales": 0, "against": None, "addrs": [], "usd": 0, "avg_px": None,
+                       {"side": side, "whales": len(addrs), "against": None, "addrs": addrs, "usd": 0, "avg_px": None,
+                        "takip": bool(addrs),
                         "mode": "elle", "follow_only": True, "marjin_usd": mg_, "lev": lv_,
                         "key": f"elle|{k.get('id')}", "first": t0}, mids[coin]))
 
@@ -960,14 +1017,18 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     if True:
         for score, coin, c, fr, px in manual + entries:
             elle = fr.get("mode") == "elle"
-            if len(book["positions"]) >= cfg["max_pozisyon"]:
-                break
+            n_bot = sum(1 for p_ in book["positions"].values() if p_.get("mode") != "elle")
+            if not elle and n_bot >= cfg["max_pozisyon"]:
+                continue
+            if elle and sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") >= cfg.get("elle_max", 3):
+                log(book, f"elle açma: {coin} için senin {cfg.get('elle_max', 3)} işlem yerin dolu")
+                continue
             if name == "gercek" and coin not in book["positions"] and be.exchange_size(coin) > 0:
                 skip(st, coin, "bu coinde borsada senin elle açtığın bir pozisyon var, bot karışmıyor")
                 if elle:
                     log(book, f"elle açma: {coin} borsada zaten açık pozisyon var")
                 continue
-            same = sum(1 for p_ in book["positions"].values() if p_["side"] == fr["side"])
+            same = sum(1 for p_ in book["positions"].values() if p_["side"] == fr["side"] and p_.get("mode") != "elle")
             if same >= cfg["max_ayni_yon"] and not elle:
                 skip(st, coin, f"aynı yönde zaten {same} işlem var")
                 continue
@@ -985,7 +1046,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             if fr.get("lev"):
                 lev = int(max(1, min(fr["lev"], mx)))
             elif is_vip:
-                lev = int(max(1, min(cfg["vip_kaldirac"], mx)))
+                lev = int(max(1, min(cfg["fren_kaldirac"] if book.get("fren") else cfg["vip_kaldirac"], mx)))
             else:
                 span = max(1, 90 - cfg["min_skor"])
                 lev = cfg["min_kaldirac"] + (cfg["max_kaldirac"] - cfg["min_kaldirac"]) * min(1, max(0, (score - cfg["min_skor"]) / span))
@@ -1012,7 +1073,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                    "best": fill, "tp_done": 0, "realized": 0.0, "exits": [], "score": score,
                    "cohort": fr.get("addrs", []),
                    "cohort_peak": cohort_usd(coin, fr["side"], fr.get("addrs", []), whale_pos),
-                   "follow_only": bool(fr.get("follow_only")),
+                   "follow_only": bool(fr.get("follow_only")), "takip": bool(fr.get("takip")),
+                   "giris_ucret": round(sz * fill * FEE, 4) if name == "gercek" else 0,
                    "mode": fr.get("mode"), "trigger": {
                        "mode": fr.get("mode"), "against": fr.get("against"),
                        "whales": fr["whales"], "usd": fr["usd"], "avg_px": fr["avg_px"],
@@ -1042,7 +1104,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 continue
             log(book, f"[{fr.get('mode')}] {coin} {fr['side']} AÇILDI {lev}x · {sz*fill:.0f}$ · giriş {fill:.6g} · "
                       f"stop {pos['stop']:.6g} (%{d*100:.1f}) · "
-                      + ("ELLE AÇILDI (senin isteğin)" if fr.get("mode") == "elle" else
+                      + (("ELLE AÇILDI (senin isteğin)" + (f" · {len(fr['addrs'])} balinayla birlikte çıkacak" if fr.get("takip") else ""))
+                         if fr.get("mode") == "elle" else
                          f"{fr['whales']} balina {usd_s(fr['usd'])} · {('hisse #' + str(fr.get('srank'))) if fr.get('srank') else ('coin #' + str(fr.get('crank')))} · güven {fr.get('guven')}" if is_vip else
                          f"{fr['whales']} balina {fr['usd']/1e6:.1f}M$ · skor {score}"))
     book["equity"] = be.equity()
@@ -1143,11 +1206,64 @@ def tg_islemler(st, book):
         tg_send(st, f"⛔ Bot durdu: {book.get('halt_reason')}")
     if book.get("day_blocked") and not seen.get("day"):
         tg_send(st, "⏸ Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.")
+    if book.get("fren") != seen.get("fren", book.get("fren")):
+        fb = book.get("fren_bilgi") or {}
+        tg_send(st, (f"🧯 Otomatik fren devrede: botun son {fb.get('n')} işlemi toplam {abs(fb.get('toplam', 0)):.2f}$ zararda. "
+                     f"Yeni işlemler daha düşük kaldıraçla açılacak, işler düzelince kendiliğinden kalkar.") if book.get("fren") else
+                    f"🟢 Fren kalktı: botun son {fb.get('n')} işlemi tekrar kârda, kaldıraç normale döndü.")
     for e in book.get("events", [])[:10]:
         if e["t"] > seen.get("ev", 0) and "girişe çekildi" in e["text"]:
             tg_send(st, f"🛡 {e['text']}")
     st["tg_seen"] = {"pos": list(cur_pos), "close": max(last_close, seen["close"]), "halt": book.get("halted"),
-                     "day": book.get("day_blocked"), "ev": max([e["t"] for e in book.get("events", [])[:1]] or [seen.get("ev", 0)])}
+                     "day": book.get("day_blocked"), "fren": book.get("fren"), "ev": max([e["t"] for e in book.get("events", [])[:1]] or [seen.get("ev", 0)])}
+
+
+def tg_ozet(st, book, cfg, mids):
+    """Her akşam (İstanbul ozet_saat) günün özeti."""
+    if not os.environ.get("TG_TOKEN", "").strip() or not book:
+        return
+    lt = time.gmtime(time.time() + 3 * 3600)                 # İstanbul = UTC+3
+    gun = time.strftime("%Y-%m-%d", lt)
+    eq = book.get("equity") or 0
+    if "ozet_gun" not in st:                                 # ilk çalışma: bugünün başlangıcı olarak kaydet
+        st["ozet_gun"] = gun if lt.tm_hour >= cfg.get("ozet_saat", 22) else ""
+        st["ozet_bakiye"] = eq
+        return
+    if lt.tm_hour < cfg.get("ozet_saat", 22) or st["ozet_gun"] == gun:
+        return
+    gun_bas = int(time.time() * 1000) - 24 * 3600_000
+    hs = [h for h in book.get("history", []) if h.get("t_close", 0) >= gun_bas]
+    once = st.get("ozet_bakiye") or eq
+    fark = eq - once
+    sat = []
+    for kim, ad in (("bot", "Bot"), ("sen", "Sen")):
+        k = [h for h in hs if h.get("kim") == kim]
+        if k:
+            t = sum(h["pnl"] for h in k)
+            sat.append(f"{ad}: {len(k)} işlem kapandı, {'kâr' if t >= 0 else 'zarar'} {abs(t):.2f}$ "
+                       f"({sum(1 for h in k if h['pnl'] > 0)} kazanan)")
+        else:
+            sat.append(f"{ad}: bugün kapanan işlem yok")
+    acik = []
+    for c, p in book.get("positions", {}).items():
+        px = mids.get(c) or p["entry"]
+        u = p["sz"] * (px - p["entry"]) * sgn(p["side"])
+        acik.append(f"  {'👤' if p.get('mode') == 'elle' else '🤖'} {nm_(c)} {p['side']}: {'kâr' if u >= 0 else 'zarar'} {abs(u):.2f}$")
+    kr = karne(book)
+    msg = (f"🌙 Günün özeti ({gun})\n\nBakiye: {eq:.2f}$ · son 24 saatte {'kâr' if fark >= 0 else 'zarar'} {abs(fark):.2f}$\n\n"
+           + "\n".join(sat)
+           + (f"\n\nAçık işlemler ({len(acik)}):\n" + "\n".join(acik) if acik else "\n\nAçık işlem yok.")
+           + f"\n\nBaşından beri karne:\n🤖 Bot: {kr['bot']['n']} işlem, net {'+' if kr['bot']['net'] >= 0 else '−'}{abs(kr['bot']['net']):.2f}$"
+           + f"\n👤 Sen: {kr['sen']['n']} işlem, net {'+' if kr['sen']['net'] >= 0 else '−'}{abs(kr['sen']['net']):.2f}$"
+           + ("\n\n🧯 Otomatik fren devrede." if book.get("fren") else ""))
+    st["ozet_gun"] = gun
+    st["ozet_bakiye"] = eq
+    ch = tg_chat(st)
+    if ch:
+        try:
+            _tg_api("sendMessage", {"chat_id": ch, "text": msg})
+        except Exception as e:
+            print("özet gönderilemedi", e)
 
 
 def guven_py(v, cls):
@@ -1240,12 +1356,13 @@ def summarize(book, mids):
         u = p["sz"] * (px - p["entry"]) * sgn(p["side"])
         pos.append({**{k: p.get(k) for k in ("coin", "side", "entry", "lev", "margin", "stop", "t", "tp_done",
                                              "score", "trigger", "cohort_ratio", "R", "realized", "exits",
-                                             "fund_paid", "liq", "mode")},
+                                             "fund_paid", "liq", "mode", "takip")},
                     "px": px, "usd": round(p["sz"] * px, 2), "upnl": round(u, 2), "left_pct": round(p["sz"] / p["sz0"] * 100),
                     "cohort_n": len(p.get("cohort", []))})
     return {"equity": round(eq, 2), "start": book["start"], "pnl": round(eq - book["start"], 2),
             "pnl_pct": round((eq / book["start"] - 1) * 100, 2) if book["start"] else 0,
             "peak": round(book.get("peak", eq), 2), "fees": round(book.get("fees", 0), 2),
+            "karne": karne(book), "fren": bool(book.get("fren")), "fren_bilgi": book.get("fren_bilgi"),
             "trades": len(h), "win_rate": round(len(wins) / len(h) * 100) if h else None,
             "avg_pnl": round(sum(x["pnl"] for x in h) / len(h), 2) if h else None,
             "best": max((x["pnl"] for x in h), default=None), "worst": min((x["pnl"] for x in h), default=None),
@@ -1300,7 +1417,8 @@ def main():
         return
     whale_pos = {}
     for w in data.get("whales", []):
-        whale_pos[w["addr"]] = [{"coin": p["coin"], "side": p["side"], "usd": p["usd"]} for p in w["pos"]]
+        whale_pos[w["addr"]] = [{"coin": p["coin"], "side": p["side"], "usd": p["usd"], "hedge": bool(p.get("is_hedge"))}
+                                for p in w["pos"]]
     # KOPYA: takip edilen bütün balinaların YENİ açtığı pozisyonlar (bir önceki tura göre)
     st["_vip_seed"] = load_json(VIP_SEED, {})
     rank = data.get("coin_rank") or {}
@@ -1435,6 +1553,7 @@ def main():
         if st["books"].get("gercek"):
             tg_islemler(st, st["books"]["gercek"])
         tg_oneriler(st, pub["vip"], data, mids, cfg)
+        tg_ozet(st, st["books"].get("gercek"), cfg, mids)
     except Exception as e:
         traceback.print_exc(); print("telegram hatası", e)
     with open(BOT_STATE, "w", encoding="utf-8") as f:

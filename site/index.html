@@ -302,6 +302,20 @@ input,select,textarea{border-radius:12px!important}
 @media (prefers-reduced-motion:reduce){.wrow .chev{transition:none}}
 .eqc{margin-top:14px}.eqc svg{display:block;width:100%;height:74px}
 .eql{display:flex;justify-content:space-between;font-size:11px;color:var(--mut2);margin-top:4px;gap:6px}
+
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet .sh{width:100%;max-width:520px;background:var(--card);border:1px solid var(--line2);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.shh{font-size:17px;margin-bottom:10px}
+.opt{display:block;text-decoration:none;color:var(--txt);background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:12px 14px;margin-top:8px}
+.opt span{display:block;color:var(--mut);font-size:12.5px;margin-top:3px;line-height:1.45}
+.opt.rec{border-color:var(--g)}.opt.rec b{color:var(--g)}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:13.5px;line-height:1.4}
+.chk input{margin-top:3px;width:18px;height:18px;accent-color:var(--g)}.chk small{color:var(--mut);font-size:12px}
+.slots i.gap{flex:0 0 10px;background:none!important;border:0!important}
+.slots i.on.sn{background:var(--b)}
+.krw{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.krn{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.kh{font-size:13px;color:var(--mut)}.kv{font-size:24px;font-weight:750;margin:4px 0 2px;letter-spacing:-.02em}.ks{font-size:12px;color:var(--mut);line-height:1.5}
 </style>
 </head>
 <body>
@@ -610,7 +624,7 @@ function posCard(p){
  const t=p.trigger||{},who=(t.addrs||[]).map(a=>a.slice(0,6)+"…").join(" + ");
  const kalan=Math.abs((now-p.stop)/now*100);
  return `<div class="card pos"><div class="top">${av(p.coin)}<div style="flex:1;min-width:0"><div class="nm">${esc(nm(p.coin))}${badge(p.coin)} <span class="${L?"g":"r"}" style="font-size:14px">${L?"LONG":"SHORT"}</span> <span class="m" style="font-size:13px;font-weight:500">${p.lev}x</span></div>
- <div class="sub">${esc(p.mode||"")}${who?` · ${who}`:""} · ${ago(p.t)}</div></div>
+ <div class="sub">${p.mode=="elle"?`<span class="tag" style="color:var(--y)">👤 senin</span>${p.takip?` · balinayla (${p.cohort_n}) çıkacak`:" · kapatmak sende"}`:`<span class="tag">🤖 bot</span> ${esc(p.mode||"")}${who?` · ${who}`:""}`} · ${ago(p.t)}</div></div>
  <div class="pnl num ${p.upnl>=0?"g":"r"}">${money(p.upnl)}<small>${pct(pp,1)} marjine göre</small></div></div>
  <div class="track"><div class="ln"></div><div class="mk" style="left:${pos(p.stop)}%" title="stop"></div><div class="mk" style="left:${pos(p.entry)}%;background:var(--txt)" title="giriş"></div><div class="now ${p.upnl>=0?"g":"r"}" style="left:${pos(now)}%;background:currentColor"></div></div>
  <div class="trl"><span>Stop <b>${px(p.stop)}</b></span><span>Giriş <b>${px(p.entry)}</b></span><span>Şimdi <b>${px(now)}</b></span></div>
@@ -622,7 +636,7 @@ function acForm(){
  const kr=Object.keys(D?.coin_rank||{}),hs=Object.keys(D?.stock_rank||{}),cfg=BOT?.cfg||{};
  const opts=[...kr.map(c=>`<option value="${esc(c)}">`),...hs.map(c=>`<option value="${esc(nm(c))} (hisse)">`)].join("");
  return `<details class="fold"><summary>Kendin işlem aç <span>bot stopunu koyar</span></summary><div class="in">
- <div class="note" style="margin:0 0 10px">Seçtiğin işlemi bot açar ve borsaya stop koyar (stop olursa bakiyenin en fazla %${cfg.islem_max_kayip_yuzde||6}'sı kadar kayıp). Bu işlemi bot kapatmaz, sen “Kapat” ile kapatırsın ya da stop çalışır. Balina karnesini etkilemez.</div>
+ <div class="note" style="margin:0 0 10px">Seçtiğin işlemi bot açar ve borsaya stop koyar. Senin işlemlerin için ayrı ${cfg.elle_max||3} yer var, botun ${cfg.max_pozisyon||6} yerini doldurmaz. Balina karnesini etkilemez.</div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
  <label style="grid-column:1/3;font-size:12px;color:var(--mut)">Coin / hisse<input id="acC" list="acL" placeholder="BTC, HYPE, NVDA (hisse)…" autocomplete="off" value="${esc(acV.c)}" oninput="acV.c=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"><datalist id="acL">${opts}</datalist></label>
  <button class="btn" id="acLong" onclick="acYon('LONG')" style="border-color:${acS=="LONG"?"var(--g)":"var(--line2)"};color:${acS=="LONG"?"var(--g)":"var(--txt)"}">▲ Long</button>
@@ -630,9 +644,10 @@ function acForm(){
  <label style="font-size:12px;color:var(--mut)">Marjin ($)<input id="acM" type="number" min="5" step="1" value="${acV.m}" oninput="acV.m=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"></label>
  <label style="font-size:12px;color:var(--mut)">Kaldıraç<select id="acK" onchange="acV.k=+this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px">${[1,2,3,5,10].map(x=>`<option ${x==(acV.k||cfg.vip_kaldirac||5)?"selected":""}>${x}</option>`).join("")}</select></label>
  </div>
+ <label class="chk"><input type="checkbox" ${acV.t?"checked":""} onchange="acV.t=this.checked"> <span><b>Balinayla birlikte çık</b> (önerilen)<br><small>Şu an bu işlemde olan güvenilir balinalar azaltınca azaltır, kapatınca kapatır. İşaretlemezsen kapatmak sana kalır.</small></span></label>
  <button class="btn" style="width:100%;margin-top:10px;border-color:var(--b);color:var(--b)" onclick="acGonder()">İşlem açma isteği hazırla →</button>
  <div class="note" style="margin:8px 0 0">GitHub'da hazır bir istek açılır, “Submit new issue” deyince bot 1-2 dakika içinde açar.</div></div></details>`}
-let acS="LONG",acV={c:"",m:10,k:0};
+let acS="LONG",acV={c:"",m:10,k:0,t:true};
 function acYon(x){acS=x;render();return;const L=$("#acLong"),S=$("#acShort");if(L){L.style.borderColor=x=="LONG"?"var(--g)":"var(--line2)";L.style.color=x=="LONG"?"var(--g)":"var(--txt)"}if(S){S.style.borderColor=x=="SHORT"?"var(--r)":"var(--line2)";S.style.color=x=="SHORT"?"var(--r)":"var(--txt)"}}
 function acGonder(){
  let c=($("#acC")?.value||"").trim();const m=+($("#acM")?.value||0),k=+($("#acK")?.value||5);
@@ -643,9 +658,8 @@ function acGonder(){
  if(!coin){const C=c.toUpperCase(),yak=[...kr,...hs.map(nm)].filter(x=>x.toUpperCase().startsWith(C.slice(0,2))).slice(0,6);
   alert(`"${c}" listede yok. Bot sadece hacme göre ilk 100 coini ve ilk 50 hisseyi açabilir.${yak.length?"\n\nBunlardan birini mi demek istedin? "+yak.join(", "):""}\n\nListeden seçmek için kutuya dokunup yazmaya başla.`);return}
  if(!(m>=5)){alert("Marjin en az 5$ olmalı.");return}
- const t=`ac ${coin} ${acS} ${m} ${k}`;
- if(!confirm(`${nm(coin)} ${acS} · ${m}$ marjin · ${k}x (yaklaşık ${(m*k).toFixed(0)}$'lık pozisyon). GitHub'da istek hazırlansın mı?`))return;
- window.open(`https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(t)}&body=${encodeURIComponent("Bu isteği gönderince bot bu işlemi açar ve stop koyar. (Sadece depo sahibi kullanabilir.)")}`,"_blank","noopener")}
+ if(!confirm(`${nm(coin)} ${acS} · ${m}$ marjin · ${k}x (yaklaşık ${(m*k).toFixed(0)}$'lık pozisyon)${acV.t?" · balinayla birlikte çıkacak":" · kapatmak sana kalacak"}. GitHub'da istek hazırlansın mı?`))return;
+ window.open(acURL(coin,acS,m,k,acV.t),"_blank","noopener")}
 
 
 function eqChart(b,eqv){
@@ -666,20 +680,25 @@ function rBot2(){
  if(!BOT)return `<div class="empty">Bot verisi henüz yok. İlk tur birkaç dakika içinde gelir.</div>`;
  const b=(BOT.books||{}).gercek||(BOT.books||{}).sanal||{},cfg=BOT.cfg||{};
  const stt={kapali:["N","Kapalı"],aktif:["L","Gerçek para · aktif"],bagli_bekliyor:["Y","Bağlı · kapalı"],anahtar_yok:["Y","Anahtar yok"],hata:["S","Hata"],hepsini_kapat:["S","Acil kapat"]}[BOT.real_status]||["N",BOT.real_status];
- const ps=b.positions||[],mx=cfg.max_pozisyon||6;
+ const ps=b.positions||[],mx=cfg.max_pozisyon||6,pB=ps.filter(p=>p.mode!="elle"),pS=ps.filter(p=>p.mode=="elle"),em=cfg.elle_max||3;
  const canli=LA&&Date.now()-LA.t<30e3,eqv=canli?LA.eq:(b.equity??0),pnlv=canli&&b.start?eqv-b.start:b.pnl,pctv=canli&&b.start?(eqv/b.start-1)*100:b.pnl_pct;
  const day=b.day_pnl!=null?b.day_pnl:null;
  let h=`<div class="card hero" style="--glow:${(b.pnl||0)>=0?"#3ee6b822":"#ff7b6b22"}"><div class="ttl"><span>Bakiye</span><span class="pill ${stt[0]}" style="margin:0">${stt[1]}</span></div>
  <div class="bal" style="margin-top:8px"><div><div class="big num">$${eqv.toFixed(2)}</div><div class="chg num ${(pnlv||0)>=0?"g":"r"}">${money(pnlv)} · ${pct(pctv,1)} başlangıçtan beri</div></div>
  <div style="text-align:right;font-size:12px;color:var(--mut)">${b.trades||0} işlem kapandı<br>kazanma ${b.win_rate!=null?"%"+b.win_rate:"–"}</div></div>
  ${eqChart(b,eqv)}
- <div class="slots">${Array.from({length:mx},(_,i)=>`<i class="${i<ps.length?"on"+(isS(ps[i].coin)?" hs":""):""}"></i>`).join("")}</div>
- <div class="slotl"><span>${ps.length}/${mx} işlem açık</span><span>${canli?'<span class="g">● canlı</span> · borsadan anlık':"bot verisi "+ago(BOT.updated)}</span></div>
+ <div class="slots">${Array.from({length:mx},(_,i)=>`<i class="${i<pB.length?"on"+(isS(pB[i].coin)?" hs":""):""}"></i>`).join("")}<i class="gap"></i>${Array.from({length:em},(_,i)=>`<i class="${i<pS.length?"on sn":""}"></i>`).join("")}</div>
+ <div class="slotl"><span>🤖 bot ${pB.length}/${mx} · 👤 sen ${pS.length}/${em}</span><span>${canli?'<span class="g">● canlı</span> · borsadan anlık':"bot verisi "+ago(BOT.updated)}</span></div>
  ${adres()?"":`<div class="ent" style="margin-top:12px">Bakiye ve kâr/zararı <b>anlık</b> görmek için Hyperliquid cüzdan adresini bir kez gir. Adres sadece bu cihazda saklanır, kimseyle paylaşılmaz.</div><div style="display:flex;gap:8px;margin-top:8px"><input id="adr" placeholder="0x..." autocomplete="off" style="flex:1;min-width:0;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:13px;padding:8px 10px"><button class="btn" style="flex:0 0 auto" onclick="adresKaydet()">Kaydet</button></div>`}
  ${(BOT.errors||[]).map(e=>`<div class="warn">⚠️ <span>${esc(e)}</span></div>`).join("")}
  ${b.halted?`<div class="warn">⛔ <span>${esc(b.halt_reason)}. Bot durdu; bot_ayar.json'da bir şey değiştirince yeniden başlar.</span></div>`:""}${b.day_blocked?`<div class="warn">⏸ <span>Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.</span></div>`:""}</div>`;
  const kb=(BOT.komut||{}).bekleyen||[];
  if(kb.length)h+=`<div class="err">⏳ Kapatma isteği bekliyor: ${kb.map(k=>esc(nm(k.coin))).join(", ")} — bot 1-2 dakika içinde işleyecek.</div>`;
+ const kr=b.karne;
+ if(kr){const kc=(k,ad,ik)=>{const w=k.n?Math.round(k.kazanan/k.n*100):0;return `<div class="krn"><div class="kh">${ik} ${ad}</div><div class="kv num ${k.net>=0?"g":"r"}">${k.net>=0?"+":"−"}$${Math.abs(k.net).toFixed(2)}</div><div class="ks">${k.n} işlem · %${w} kazanan${k.n?`<br>en iyi ${money(k.en_iyi)} · en kötü ${money(k.en_kotu)}`:""}</div></div>`};
+  h+=`<div class="grp"><h2>Karne</h2><span class="n">kapanan işlemler · ücret düşülmüş</span></div><div class="krw">${kc(kr.bot,"Bot","🤖")}${kc(kr.sen,"Sen","👤")}</div>`}
+ if(b.fren)h+=`<div class="hline" style="margin-top:10px;color:var(--y)">🧯 <span><b>Otomatik fren devrede.</b> Botun son ${b.fren_bilgi?.n} işlemi toplam ${money(b.fren_bilgi?.toplam)}. Yeni işlemler ${cfg.fren_kaldirac||3}x açılıyor, toplam artıya dönünce kendiliğinden kalkar.</span></div>`;
+ else if(b.fren_bilgi)h+=`<div class="note" style="margin-top:8px">🧯 Otomatik fren: botun son ${b.fren_bilgi.n} işlemi ${money(b.fren_bilgi.toplam)}. En az ${cfg.fren_min_islem||12} işlemden sonra toplam zarara düşerse kaldıraç ${cfg.fren_kaldirac||3}x'e iner.</div>`;
  const tg=BOT.telegram||{};
  if(!tg.bagli)h+=`<details class="fold"><summary>📲 Telefona bildirim <span>${tg.anahtar?"son adım: bota mesaj at":"kurulmadı"}</span></summary><div class="in" style="font-size:13.5px;line-height:1.6">
  ${tg.anahtar?`Anahtar eklenmiş. Telegram'da oluşturduğun bota <b>/start</b> yaz, 1 dakika içinde "bağlandı" mesajı gelir.`:`Bot işlem açınca, kapatınca ve güçlü öneri çıkınca Telegram'dan mesaj gelir.<br>
@@ -780,9 +799,18 @@ function posSatir(p,w,g){const L=p.side=="LONG",cur=live[p.coin],ch=cur&&p.entry
  return `<div class="prow">${gPu(g)}<div class="pi"><b>${esc(w?(w.name||(w.rank?"Balina #"+w.rank:w.addr.slice(0,8)+"…")):nm(p.coin))}</b>${p.is_hedge?'<span class="tag">hedge</span>':""}<small><span class="${L?"g":"r"}">${p.side}</span> · ${usd(p.usd)} · ${p.lev||"?"}x · giriş ${px(p.entry)}${ch!=null?` · <span class="${ch>=0?"g":"r"}">${ch>=0?"+":"−"}%${Math.abs(ch).toFixed(1)}</span>`:""}</small></div>
  ${p.is_hedge?"":`<button class="btn sm" onclick="event.stopPropagation();acHazir('${p.coin}','${p.side}')">Aç</button>`}</div>`}
 let wOpen=new Set();
-function acHazir(coin,side){const cfg=BOT?.cfg||{},m=10,k=cfg.vip_kaldirac||5;
- if(!confirm(`${nm(coin)} ${side} · ${m}$ marjin · ${k}x (yaklaşık ${m*k}$'lık pozisyon, stop otomatik). GitHub'da açma isteği hazırlansın mı?\n\nTutarı ya da kaldıracı değiştirmek istersen Bot sekmesindeki "Kendin işlem aç" formunu kullan.`))return;
- window.open(`https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(`ac ${coin} ${side} ${m} ${k}`)}&body=${encodeURIComponent("Bu isteği gönderince bot bu işlemi açar ve stop koyar.")}`,"_blank","noopener")}
+function acURL(coin,side,m,k,takip){return `https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(`ac ${coin} ${side} ${m} ${k}${takip?" takip":""}`)}&body=${encodeURIComponent(takip?"Bu isteği gönderince bot bu işlemi açar, stop koyar ve şu an bu işlemde olan güvenilir balinalarla birlikte çıkar.":"Bu isteği gönderince bot bu işlemi açar ve stop koyar. Kapatmak sana kalır.")}`}
+function acHazir(coin,side){const cfg=BOT?.cfg||{},m=10,k=cfg.vip_kaldirac||5,L=side=="LONG";
+ const b=(BOT?.books||{}).gercek||{},el=(b.positions||[]).filter(p=>p.mode=="elle").length,em=cfg.elle_max||3;
+ document.getElementById("sheet")?.remove();
+ const d=document.createElement("div");d.id="sheet";d.className="sheet";d.onclick=e=>{if(e.target==d)d.remove()};
+ d.innerHTML=`<div class="sh" role="dialog" aria-label="İşlem aç"><div class="shh"><b>${esc(nm(coin))}</b> <span class="${L?"g":"r"}">${side}</span><span class="m"> · ${m}$ marjin · ${k}x · ~${m*k}$ pozisyon</span></div>
+ ${el>=em?`<div class="note" style="color:var(--y);margin:0 0 10px">Senin ${em} işlem yerin dolu. Önce birini kapatman lazım, yoksa bot isteği reddeder.</div>`:`<div class="note" style="margin:0 0 10px">Stop otomatik konur. Bu işlem botun ${cfg.max_pozisyon||6} yerinden yemez, senin ${em} yerinden (${el} dolu).</div>`}
+ <a class="opt rec" href="${acURL(coin,side,m,k,1)}" target="_blank" rel="noopener" onclick="setTimeout(()=>document.getElementById('sheet')?.remove(),50)"><b>Balinayla birlikte çık</b><span>Önerilen. Balinalar azaltınca azaltır, kapatınca kapatır; kâr büyüyünce stop girişe çekilir.</span></a>
+ <a class="opt" href="${acURL(coin,side,m,k,0)}" target="_blank" rel="noopener" onclick="setTimeout(()=>document.getElementById('sheet')?.remove(),50)"><b>Kendim kapatırım</b><span>Bot sadece stop koyar, ne zaman çıkacağına sen karar verirsin.</span></a>
+ <button class="btn" style="width:100%;margin-top:8px" onclick="document.getElementById('sheet').remove()">Vazgeç</button>
+ <div class="note" style="margin:8px 0 0">GitHub'da hazır istek açılır, “Submit new issue” deyince 1-2 dakikada açılır. Tutarı ya da kaldıracı değiştirmek için Bot sekmesindeki formu kullan.</div></div>`;
+ document.body.appendChild(d)}
 function oneriKart(o,i){const L=o.side=="LONG";
  return `<div class="sigl" style="grid-template-columns:30px 1fr auto"><span class="pu" style="width:30px;height:30px;font-size:13px;border-radius:9px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);font-family:var(--disp);font-weight:780;color:${o.sc>=70?"var(--g)":o.sc>=50?"var(--y)":"var(--mut)"}">${o.sc}</span>
  <span><b>${esc(nm(o.coin))}</b> <span class="${L?"g":"r"}">${o.side}</span> <span class="m">· ${o.who.length} güvenilir balina · ${usd(o.usd)}</span><br><span class="m" style="font-size:12px">balinaların girişi ${px(o.ent)} · şimdi ${px(o.px)} · ${o.kacti>=0?"%"+o.kacti.toFixed(1)+" lehine gitmiş":"%"+(-o.kacti).toFixed(1)+" aleyhine"}${o.ters>0?` · tersinde ${usd(o.ters)}`:""}</span>

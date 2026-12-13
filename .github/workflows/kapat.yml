@@ -36,7 +36,9 @@ jobs:
           else:                                   # ac COIN LONG|SHORT MARJIN [KALDIRAC]
               if len(parts) < 4 or not re.fullmatch(r"[A-Za-z0-9:_\-]{1,30}", parts[1]) or parts[2].upper() not in ("LONG", "SHORT"):
                   raise SystemExit("biçim: ac COIN LONG|SHORT MARJIN [KALDIRAC]")
-              rec.update(coin=parts[1], side=parts[2].upper(), marjin=float(parts[3]), lev=int(parts[4]) if len(parts) > 4 else None)
+              rec.update(coin=parts[1], side=parts[2].upper(), marjin=float(parts[3]),
+                         lev=int(parts[4]) if len(parts) > 4 and parts[4].isdigit() else None,
+                         takip="takip" in [x.lower() for x in parts[4:]])
               d["ac"] = (d.get("ac", []) + [rec])[-30:]
           json.dump(d, open(p, "w"), indent=1)
           P
