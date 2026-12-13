@@ -153,14 +153,6 @@
  ],
  "ac": [
   {
-   "id": 16,
-   "t": 1796932585666,
-   "coin": "CRVW",
-   "side": "SHORT",
-   "marjin": 10.0,
-   "lev": 10
-  },
-  {
    "id": 17,
    "t": 1796933841661,
    "coin": "xyz:AMZN",
@@ -404,6 +396,15 @@
    "side": "LONG",
    "marjin": 11.4,
    "lev": 4,
+   "takip": true
+  },
+  {
+   "id": 70,
+   "t": 1797194877406,
+   "coin": "HYPE",
+   "side": "LONG",
+   "marjin": 11.5,
+   "lev": 5,
    "takip": true
   }
  ]
