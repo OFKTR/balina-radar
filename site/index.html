@@ -321,6 +321,12 @@ input,select,textarea{border-radius:12px!important}
 .ast.guclu{border-left-color:var(--g)}.ast.zayif{border-left-color:var(--y)}.ast.ters{border-left-color:var(--r)}.ast.cikti{border-left-color:#f08a24}
 .ast .ad{font-size:13px;font-weight:650}.ast .tv{font-size:12.5px;color:var(--mut);margin-top:3px;line-height:1.5}
 .astc .al{font-size:13.5px;line-height:1.5;padding:7px 0;border-bottom:1px solid var(--line)}.astc .al:last-child{border:0}
+
+.shl{font-size:13px;color:var(--txt);margin:12px 0 6px;display:flex;justify-content:space-between}
+.shr{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.shr input{width:90px;background:var(--card2);border:1px solid var(--line2);color:var(--txt);padding:8px 10px;font-size:15px}
+.shs{font-size:12.5px;color:var(--mut);margin:12px 0 4px;line-height:1.5}
+button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -647,13 +653,13 @@ function acForm(){
  <label style="grid-column:1/3;font-size:12px;color:var(--mut)">Coin / hisse<input id="acC" list="acL" placeholder="BTC, HYPE, NVDA (hisse)…" autocomplete="off" value="${esc(acV.c)}" oninput="acV.c=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"><datalist id="acL">${opts}</datalist></label>
  <button class="btn" id="acLong" onclick="acYon('LONG')" style="border-color:${acS=="LONG"?"var(--g)":"var(--line2)"};color:${acS=="LONG"?"var(--g)":"var(--txt)"}">▲ Long</button>
  <button class="btn" id="acShort" onclick="acYon('SHORT')" style="border-color:${acS=="SHORT"?"var(--r)":"var(--line2)"};color:${acS=="SHORT"?"var(--r)":"var(--txt)"}">▼ Short</button>
- <label style="font-size:12px;color:var(--mut)">Marjin ($)<input id="acM" type="number" min="5" step="1" value="${acV.m}" oninput="acV.m=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"></label>
- <label style="font-size:12px;color:var(--mut)">Kaldıraç<select id="acK" onchange="acV.k=+this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px">${[1,2,3,5,10].map(x=>`<option ${x==(acV.k||cfg.vip_kaldirac||5)?"selected":""}>${x}</option>`).join("")}</select></label>
+ <label style="font-size:12px;color:var(--mut)">Marjin ($)<input id="acM" type="number" min="5" step="1" value="${acV.m||Math.max(5,Math.round(((BOT?.books||{}).gercek?.equity||100)*(cfg.marjin_yuzde||15)/100*(cfg.vip_boyut||.73)*10)/10)}" oninput="acV.m=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"></label>
+ <label style="font-size:12px;color:var(--mut)">Kaldıraç<select id="acK" onchange="acV.k=+this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px">${[1,2,3,5,6,10].map(x=>`<option ${x==(acV.k||cfg.vip_kaldirac||5)?"selected":""}>${x}</option>`).join("")}</select></label>
  </div>
  <label class="chk"><input type="checkbox" ${acV.t?"checked":""} onchange="acV.t=this.checked"> <span><b>Balinayla birlikte çık</b> (önerilen)<br><small>Şu an bu işlemde olan güvenilir balinalar azaltınca azaltır, kapatınca kapatır. İşaretlemezsen kapatmak sana kalır.</small></span></label>
  <button class="btn" style="width:100%;margin-top:10px;border-color:var(--b);color:var(--b)" onclick="acGonder()">İşlem açma isteği hazırla →</button>
  <div class="note" style="margin:8px 0 0">GitHub'da hazır bir istek açılır, “Submit new issue” deyince bot 1-2 dakika içinde açar.</div></div></details>`}
-let acS="LONG",acV={c:"",m:10,k:0,t:true};
+let acS="LONG",acV={c:"",m:0,k:0,t:true};
 function acYon(x){acS=x;render();return;const L=$("#acLong"),S=$("#acShort");if(L){L.style.borderColor=x=="LONG"?"var(--g)":"var(--line2)";L.style.color=x=="LONG"?"var(--g)":"var(--txt)"}if(S){S.style.borderColor=x=="SHORT"?"var(--r)":"var(--line2)";S.style.color=x=="SHORT"?"var(--r)":"var(--txt)"}}
 function acGonder(){
  let c=($("#acC")?.value||"").trim();const m=+($("#acM")?.value||0),k=+($("#acK")?.value||5);
@@ -817,17 +823,31 @@ function posSatir(p,w,g){const L=p.side=="LONG",cur=live[p.coin],ch=cur&&p.entry
 let wOpen=new Set();
 function elleLim(cfg,nBot){return cfg.elle_max||5}
 function acURL(coin,side,m,k,takip){return `https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(`ac ${coin} ${side} ${m} ${k}${takip?" takip":""}`)}&body=${encodeURIComponent(takip?"Bu isteği gönderince bot bu işlemi açar, stop koyar ve şu an bu işlemde olan güvenilir balinalarla birlikte çıkar.":"Bu isteği gönderince bot bu işlemi açar ve stop koyar. Kapatmak sana kalır.")}`}
-function acHazir(coin,side){const cfg=BOT?.cfg||{},m=10,k=cfg.vip_kaldirac||5,L=side=="LONG";
- const b=(BOT?.books||{}).gercek||{},el=(b.positions||[]).filter(p=>p.mode=="elle").length,em=elleLim(cfg,(b.positions||[]).filter(p=>p.mode!="elle").length);
+let shV=null;
+function acHazir(coin,side){const cfg=BOT?.cfg||{},b=(BOT?.books||{}).gercek||{},eq=b.equity||100;
+ const oto=Math.max(5,Math.round(eq*(cfg.marjin_yuzde||15)/100*(cfg.vip_boyut||.73)*10)/10);   // botun kendi işlemine koyduğu kadar
+ shV={coin,side,m:oto,k:cfg.vip_kaldirac||6,t:true,oto};shCiz()}
+function shCiz(){const v=shV;if(!v)return;const cfg=BOT?.cfg||{},b=(BOT?.books||{}).gercek||{},eq=b.equity||100,L=v.side=="LONG";
+ const el=(b.positions||[]).filter(p=>p.mode=="elle").length,em=elleLim(cfg,0),mx=Math.floor(eq*.5);
+ const sd=Math.min(.75/v.k,.06*eq/(v.m*v.k)),kay=v.m*v.k*sd;            // botun stop formülü: en fazla bakiyenin %6'sı
  document.getElementById("sheet")?.remove();
- const d=document.createElement("div");d.id="sheet";d.className="sheet";d.onclick=e=>{if(e.target==d)d.remove()};
- d.innerHTML=`<div class="sh" role="dialog" aria-label="İşlem aç"><div class="shh"><b>${esc(nm(coin))}</b> <span class="${L?"g":"r"}">${side}</span><span class="m"> · ${m}$ marjin · ${k}x · ~${m*k}$ pozisyon</span></div>
- ${el>=em?`<div class="note" style="color:var(--y);margin:0 0 10px">Senin ${em} işlem yerin dolu. Önce birini kapatman lazım, yoksa bot isteği reddeder.</div>`:`<div class="note" style="margin:0 0 10px">Stop otomatik konur. Senin ${em} yerin var, ${el} dolu.</div>`}
- <a class="opt rec" href="${acURL(coin,side,m,k,1)}" target="_blank" rel="noopener" onclick="setTimeout(()=>document.getElementById('sheet')?.remove(),50)"><b>Balinayla birlikte çık</b><span>Önerilen. Balinalar azaltınca azaltır, kapatınca kapatır; kâr büyüyünce stop girişe çekilir.</span></a>
- <a class="opt" href="${acURL(coin,side,m,k,0)}" target="_blank" rel="noopener" onclick="setTimeout(()=>document.getElementById('sheet')?.remove(),50)"><b>Kendim kapatırım</b><span>Bot sadece stop koyar, ne zaman çıkacağına sen karar verirsin.</span></a>
- <button class="btn" style="width:100%;margin-top:8px" onclick="document.getElementById('sheet').remove()">Vazgeç</button>
- <div class="note" style="margin:8px 0 0">GitHub'da hazır istek açılır, “Submit new issue” deyince 1-2 dakikada açılır. Tutarı ya da kaldıracı değiştirmek için Bot sekmesindeki formu kullan.</div></div>`;
+ const d=document.createElement("div");d.id="sheet";d.className="sheet";d.onclick=e=>{if(e.target==d){d.remove();shV=null}};
+ const ch=(arr,cur,f,fmt)=>arr.map(x=>`<button class="chip ${Math.abs(x-cur)<.01?"on":""}" onclick="${f}(${x})">${fmt(x)}</button>`).join("");
+ d.innerHTML=`<div class="sh" role="dialog" aria-label="İşlem aç"><div class="shh"><b>${esc(nm(v.coin))}</b> <span class="${L?"g":"r"}">${v.side}</span></div>
+ ${el>=em?`<div class="note" style="color:var(--y);margin:0 0 10px">Senin ${em} işlem yerin dolu. Önce birini kapatman lazım, yoksa bot isteği reddeder.</div>`:""}
+ <div class="shl">Kaç dolar koyalım? <span class="m">bakiye $${eq.toFixed(2)}</span></div>
+ <div class="shr"><input type="number" inputmode="decimal" min="5" max="${mx}" step="0.5" value="${v.m}" onchange="shV.m=Math.max(5,Math.min(${mx},+this.value||5));shCiz()" aria-label="Marjin dolar">
+ ${ch([v.oto,Math.round(eq*.05*10)/10,Math.round(eq*.2*10)/10].filter((x,i,a)=>x>=5&&a.indexOf(x)==i),v.m,"shM",x=>x==v.oto?`$${x} · botun koyduğu`:`$${x} · %${Math.round(x/eq*100)}`)}</div>
+ <div class="shl">Kaç x?</div>
+ <div class="shr">${ch([2,3,5,6,10],v.k,"shK",x=>x+"x"+(x==(cfg.vip_kaldirac||6)?" · bot":""))}</div>
+ <div class="shs">Pozisyon <b>~$${(v.m*v.k).toFixed(0)}</b> · stop otomatik · stop olursa en fazla <b class="r">~$${kay.toFixed(2)}</b> kayıp${v.k>=10?` · <span style="color:var(--y)">10x riskli, fiyat %${(sd*100).toFixed(1)} ters giderse stop</span>`:""}</div>
+ <button class="opt rec" onclick="shGit(1)"><b>Balinayla birlikte çık</b><span>Önerilen. Balinalar azaltınca azaltır, kapatınca kapatır; kâr büyüyünce stop girişe çekilir.</span></button>
+ <button class="opt" onclick="shGit(0)"><b>Kendim kapatırım</b><span>Bot sadece stop koyar, ne zaman çıkacağına sen karar verirsin.</span></button>
+ <button class="btn" style="width:100%;margin-top:8px" onclick="document.getElementById('sheet').remove();shV=null">Vazgeç</button>
+ <div class="note" style="margin:8px 0 0">GitHub'da hazır istek açılır, “Submit new issue” deyince 1-2 dakikada açılır. Önerilen tutar bakiyene göre hesaplanır, bakiye büyüdükçe büyür.</div></div>`;
  document.body.appendChild(d)}
+function shM(x){shV.m=x;shCiz()}function shK(x){shV.k=x;shCiz()}
+function shGit(t){const v=shV;if(!v)return;window.open(acURL(v.coin,v.side,v.m,v.k,t),"_blank","noopener");document.getElementById("sheet")?.remove();shV=null}
 function oneriKart(o,i){const L=o.side=="LONG";
  return `<div class="sigl" style="grid-template-columns:30px 1fr auto"><span class="pu" style="width:30px;height:30px;font-size:13px;border-radius:9px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);font-family:var(--disp);font-weight:780;color:${o.sc>=70?"var(--g)":o.sc>=50?"var(--y)":"var(--mut)"}">${o.sc}</span>
  <span><b>${esc(nm(o.coin))}</b> <span class="${L?"g":"r"}">${o.side}</span> <span class="m">· ${o.who.length} güvenilir balina · ${usd(o.usd)}</span><br><span class="m" style="font-size:12px">balinaların girişi ${px(o.ent)} · şimdi ${px(o.px)} · ${o.kacti>=0?"%"+o.kacti.toFixed(1)+" lehine gitmiş":"%"+(-o.kacti).toFixed(1)+" aleyhine"}${o.ters>0?` · tersinde ${usd(o.ters)}`:""}</span>
