@@ -345,6 +345,15 @@
    "marjin": 20.6,
    "lev": 10,
    "takip": true
+  },
+  {
+   "id": 53,
+   "t": 1797182378159,
+   "coin": "xyz:SPCX",
+   "side": "SHORT",
+   "marjin": 11.3,
+   "lev": 10,
+   "takip": true
   }
  ]
 }
