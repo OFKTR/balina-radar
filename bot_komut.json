@@ -148,14 +148,6 @@
  ],
  "ac": [
   {
-   "id": 11,
-   "t": 1796916891772,
-   "coin": "GOOGLE",
-   "side": "SHORT",
-   "marjin": 10.0,
-   "lev": 5
-  },
-  {
    "id": 13,
    "t": 1796917302387,
    "coin": "xyz:GOOGL",
@@ -395,6 +387,15 @@
    "coin": "BTC",
    "side": "SHORT",
    "marjin": 10.0,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 65,
+   "t": 1797190988531,
+   "coin": "BTC",
+   "side": "SHORT",
+   "marjin": 11.4,
    "lev": 10,
    "takip": true
   }
