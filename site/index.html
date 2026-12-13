@@ -327,6 +327,15 @@ input,select,textarea{border-radius:12px!important}
 .shr input{width:90px;background:var(--card2);border:1px solid var(--line2);color:var(--txt);padding:8px 10px;font-size:15px}
 .shs{font-size:12.5px;color:var(--mut);margin:12px 0 4px;line-height:1.5}
 button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
+
+.slg{margin-top:16px;display:grid;gap:8px}
+.slr{display:grid;grid-template-columns:64px 1fr 34px;align-items:center;gap:10px}
+.sla{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.slb{display:flex;gap:4px}
+.slb i{flex:1;height:7px;border-radius:999px;background:var(--card2)}
+.slb i.on.bt{background:var(--y)}.slb i.on.sn{background:#6ea8ff}
+.sln{font-size:12px;color:var(--mut);text-align:right}.sln b{color:var(--txt);font-weight:650}
+.eql{margin-top:6px}.eql span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -700,8 +709,8 @@ function rBot2(){
  let h=`<div class="card hero" style="--glow:${(b.pnl||0)>=0?"#3ee6b822":"#ff7b6b22"}"><div class="ttl"><span>Bakiye</span><span class="pill ${stt[0]}" style="margin:0">${stt[1]}</span></div>
  <div class="bal" style="margin-top:8px"><div><div class="big num">$${eqv.toFixed(2)}</div><div class="chg num ${(pnlv||0)>=0?"g":"r"}">${money(pnlv)} · ${pct(pctv,1)} başlangıçtan beri</div><div style="font-size:12px;color:var(--mut);margin-top:4px">${b.trades||0} işlem kapandı · %${b.win_rate??"–"}'si kârlı</div></div></div>
  ${eqChart(b,eqv)}
- <div class="slots">${Array.from({length:mx},(_,i)=>`<i class="${i<pB.length?"on"+(isS(pB[i].coin)?" hs":""):""}"></i>`).join("")}<i class="gap"></i>${Array.from({length:em},(_,i)=>`<i class="${i<pS.length?"on sn":""}"></i>`).join("")}</div>
- <div class="slotl"><span>🤖 bot ${pB.length}/${mx} · 👤 sen ${pS.length}/${em}</span><span>${canli?'<span class="g">● canlı</span> · borsadan anlık':"bot verisi "+ago(BOT.updated)}</span></div>
+ <div class="slg">${[["🤖","Bot",pB.length,mx,"bt"],["👤","Sen",pS.length,em,"sn"]].map(([ik,ad,n,m,c])=>`<div class="slr"><span class="sla">${ik} ${ad}</span><div class="slb">${Array.from({length:m},(_,i)=>`<i class="${i<n?"on "+c:""}"></i>`).join("")}</div><span class="sln num"><b>${n}</b>/${m}</span></div>`).join("")}</div>
+ <div class="slotl" style="justify-content:flex-end">${canli?'<span><span class="g">●</span> canlı · borsadan anlık</span>':"<span>bot verisi "+ago(BOT.updated)+"</span>"}</div>
  ${adres()?"":`<div class="ent" style="margin-top:12px">Bakiye ve kâr/zararı <b>anlık</b> görmek için Hyperliquid cüzdan adresini bir kez gir. Adres sadece bu cihazda saklanır, kimseyle paylaşılmaz.</div><div style="display:flex;gap:8px;margin-top:8px"><input id="adr" placeholder="0x..." autocomplete="off" style="flex:1;min-width:0;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:13px;padding:8px 10px"><button class="btn" style="flex:0 0 auto" onclick="adresKaydet()">Kaydet</button></div>`}
  ${(BOT.errors||[]).map(e=>`<div class="warn">⚠️ <span>${esc(e)}</span></div>`).join("")}
  ${b.halted?`<div class="warn">⛔ <span>${esc(b.halt_reason)}. Bot durdu; bot_ayar.json'da bir şey değiştirince yeniden başlar.</span></div>`:""}${b.day_blocked?`<div class="warn">⏸ <span>Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.</span></div>`:""}</div>`;
