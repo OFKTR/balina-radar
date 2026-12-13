@@ -275,7 +275,7 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
-            if os.environ.get("OPT") == "7":
+            if os.environ.get("OPT") in ("7", "8"):
                 # ---------- TEKNİK ANALİZ FİLTRELERİ: sadece işlemden önce kapanmış 1s mumlarla, ileriye bakmadan ----------
                 import math
                 IND = {}
@@ -325,6 +325,62 @@ def main():
                     "trend + RSI aşırı değil": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and not ((L_(tr) and x["r1"] > 70) or (not L_(tr) and x["r1"] < 30)),
                     "trend + MACD aynı yönde": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and (x["h4"] > 0) == L_(tr),
                 }
+
+                if os.environ.get("OPT") == "8":
+                    import random
+                    def uyum(x, side):
+                        L = side == "LONG"
+                        return sum([(x["h4"] > 0) == L, (x["e50"] > x["e200"]) == L, (x["m24"] > 0) == L])
+                    def mc(trs, n):                       # gerçekçi senaryo: balinaların avantajı yarıya iner
+                        r = [MF * t_["ret"] * t_.get("size", 1.0) for t_ in trs]
+                        if not r: return 0, 0
+                        m = sum(r) / len(r); pool = [x - .5 * m for x in r]; outs = []; dur = 0
+                        random.seed(7)
+                        for _ in range(8000):
+                            eq = pk = 100.0
+                            for _ in range(n):
+                                eq *= 1 + random.choice(pool); pk = max(pk, eq)
+                                if eq < pk * .6: dur += 1; break
+                            outs.append(eq)
+                        outs.sort(); return outs[len(outs) // 2], 100 * sum(1 for o in outs if o < 100) / len(outs)
+                    def V(ad, lev, kw, be=0.0, big=False, ta_f=None, ta_s=None):
+                        global LEV
+                        LEV = lev; P["be"] = be
+                        trs = build(**B, **kw) + (bigev() if big else [])
+                        out = []
+                        for t_ in trs:
+                            x = ta(t_)
+                            if ta_f and x is not None and not ta_f(t_, x): continue
+                            if ta_s and x is not None: t_ = dict(t_, size=t_.get("size", 1.0) * ta_s(t_, x))
+                            out.append(t_)
+                        f = runp(out); a_ = runp(out, end=T4); b_ = runp(out, start=T4); g = mc(out, f[2])
+                        P["be"] = 0.0; LEV = 5
+                        return (ad, f, a_, b_, g)
+                    K3 = dict(coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6))
+                    MACD = lambda t_, x: (x["h4"] > 0) == (t_["side"] == "LONG")
+                    SK = {0: 0.6, 1: 0.85, 2: 1.15, 3: 1.4}
+                    rows = [
+                        V("1) İLK VIP SÜRÜMÜ (10 Aralık, 5x)", 5, {}),
+                        V("2) 11 ARALIK (5x, coin karnesi, inanç)", 5, dict(coin_k="blok", conv=True)),
+                        V("3) ŞİMDİKİ (6x, ters balina, 10M, kâr koruma)", 6, K3, 1.5, True),
+                        V("4) şimdiki + MACD uyumu boyut (1.3/0.7)", 6, K3, 1.5, True, ta_s=lambda t_, x: 1.3 if MACD(t_, x) else 0.7),
+                        V("5) şimdiki + sadece MACD uyumluysa gir", 6, K3, 1.5, True, ta_f=MACD),
+                        V("6) şimdiki + trend puanı boyut (0.6→1.4)", 6, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        V("7) şimdiki + en az 2/3 gösterge uyumlu", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 2),
+                        V("8) şimdiki + hiç uyum yoksa girme (0/3)", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 1),
+                        V("9) 8 + trend puanı boyut", 6, K3, 1.5, True, ta_f=lambda t_, x: uyum(x, t_["side"]) >= 1, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        V("10) 5x + trend puanı boyut", 5, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        V("11) 4x + trend puanı boyut", 4, K3, 1.5, True, ta_s=lambda t_, x: SK[uyum(x, t_["side"])]),
+                        V("12) 5x + MACD uyumu boyut", 5, K3, 1.5, True, ta_s=lambda t_, x: 1.3 if MACD(t_, x) else 0.7),
+                    ]
+                    ref = rows[2]
+                    print("\n==================== BÜTÜN SÜRÜMLER (aynı 6 ay, aynı balinalar) ====================")
+                    print("✓ = hem ilk 4 ayda hem son 2 ayda şimdikinden iyi | gerçekçi = balinaların avantajı yarıya inerse ortalama sonuç")
+                    print(f"{'sürüm':46} | {'6 ay':>6} | işlem | kazanan | düşüş | {'ilk 4 ay':>8} | {'son 2 ay':>8} | gerçekçi (zarar ihtimali)")
+                    for ad, f, a_, b_, g in rows:
+                        ok = a_[0] > ref[2][0] and b_[0] > ref[3][0]
+                        print(f"{'✓ ' if ok else '  '}{ad:44} | {f[0]:5.0f}$ | {f[2]:5} | %{f[3]*100:5.0f}  | %{abs(f[1])*100:4.0f} | {a_[0]:7.0f}$ | {b_[0]:7.0f}$ | {g[0]:5.0f}$ (%{g[1]:.0f})")
+                    return
                 LEV = 6; P["be"] = 1.5
                 base_trs = build(**B, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6)) + bigev()
                 for tr in base_trs:
