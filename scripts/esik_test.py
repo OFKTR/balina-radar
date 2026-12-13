@@ -115,7 +115,7 @@ def main():
         by_coin[e_["coin"]].append(e_)
     cs, ct = {}, {}
     for c in sorted({e["coin"] for e in eps}):
-        cs[c] = S.candles_long(c, start - DAY, now); ct[c] = [x[0] for x in cs[c]]; time.sleep(0.25)
+        cs[c] = S.candles_long(c, start - 30 * DAY, now); ct[c] = [x[0] for x in cs[c]]; time.sleep(0.25)
     print(f"{len(data['whales'])} balina, ilk 100 coinde {len(eps)} pozisyon dönemi")
     cache = {}
 
@@ -275,6 +275,86 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
+            if os.environ.get("OPT") == "7":
+                # ---------- TEKNİK ANALİZ FİLTRELERİ: sadece işlemden önce kapanmış 1s mumlarla, ileriye bakmadan ----------
+                import math
+                IND = {}
+                def ema(xs, n):
+                    k, out, e = 2 / (n + 1), [], None
+                    for x in xs:
+                        e = x if e is None else e + k * (x - e); out.append(e)
+                    return out
+                def rsi(xs, n=14):
+                    out, ag, al = [None] * len(xs), None, None
+                    for i in range(1, len(xs)):
+                        d = xs[i] - xs[i - 1]; g, l = max(d, 0), max(-d, 0)
+                        if i <= n:
+                            ag = (ag or 0) + g / n; al = (al or 0) + l / n
+                        else:
+                            ag = (ag * (n - 1) + g) / n; al = (al * (n - 1) + l) / n
+                        if i >= n:
+                            out[i] = 100 - 100 / (1 + ag / al) if al else 100
+                    return out
+                def ind(c):
+                    if c in IND: return IND[c]
+                    cl = [x[3] for x in cs[c]]
+                    h4 = cl[3::4]                                         # 4 saatlik kapanışlar (yaklaşık)
+                    m12, m26 = ema(h4, 12), ema(h4, 26); mac = [a_ - b_ for a_, b_ in zip(m12, m26)]; sig = ema(mac, 9)
+                    IND[c] = {"cl": cl, "e20": ema(cl, 20), "e50": ema(cl, 50), "e200": ema(cl, 200), "e600": ema(cl, 600),
+                              "r1": rsi(cl), "r4": rsi(h4), "hist4": [a_ - b_ for a_, b_ in zip(mac, sig)]}
+                    return IND[c]
+                def ta(tr):
+                    c = tr["coin"]; I = ind(c)
+                    i = bisect.bisect_right(ct[c], tr["t"] - 3600_000) - 1      # son KAPANMIŞ mum
+                    if i < 600: return None
+                    j4 = max(0, (i - 3) // 4)
+                    return {"px": I["cl"][i], "e20": I["e20"][i], "e50": I["e50"][i], "e200": I["e200"][i], "e600": I["e600"][i],
+                            "r1": I["r1"][i], "r4": I["r4"][j4], "h4": I["hist4"][j4],
+                            "m24": I["cl"][i] / I["cl"][i - 24] - 1, "hi20": max(I["cl"][i - 480:i]), "lo20": min(I["cl"][i - 480:i])}
+                L_ = lambda tr: tr["side"] == "LONG"
+                FILT = {
+                    "trend: fiyat 200 saatlik ortalamanın doğru tarafında": lambda tr, x: (x["px"] > x["e200"]) == L_(tr),
+                    "trend: 50 ort. 200 ort.'nın doğru tarafında": lambda tr, x: (x["e50"] > x["e200"]) == L_(tr),
+                    "uzun trend: fiyat ~25 günlük ortalamanın doğru tarafında": lambda tr, x: (x["px"] > x["e600"]) == L_(tr),
+                    "RSI(1s) aşırıysa girme (long>70, short<30)": lambda tr, x: not ((L_(tr) and x["r1"] > 70) or (not L_(tr) and x["r1"] < 30)),
+                    "RSI(4s) aşırıysa girme": lambda tr, x: not ((L_(tr) and x["r4"] > 70) or (not L_(tr) and x["r4"] < 30)),
+                    "MACD(4s) aynı yönde": lambda tr, x: (x["h4"] > 0) == L_(tr),
+                    "24s momentum aynı yönde": lambda tr, x: (x["m24"] > 0) == L_(tr),
+                    "24s momentum TERS (düşüşte al)": lambda tr, x: (x["m24"] < 0) == L_(tr),
+                    "20 günlük zirve/dibe %3'ten yakınsa girme": lambda tr, x: not ((L_(tr) and x["px"] > x["hi20"] * .97) or (not L_(tr) and x["px"] < x["lo20"] * 1.03)),
+                    "trend + RSI aşırı değil": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and not ((L_(tr) and x["r1"] > 70) or (not L_(tr) and x["r1"] < 30)),
+                    "trend + MACD aynı yönde": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and (x["h4"] > 0) == L_(tr),
+                }
+                LEV = 6; P["be"] = 1.5
+                base_trs = build(**B, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6)) + bigev()
+                for tr in base_trs:
+                    tr["ta"] = ta(tr)
+                def satir(ad, trs, ref=None):
+                    f = runp(trs); a_ = runp(trs, end=T4); b_ = runp(trs, start=T4)
+                    ok = ref and a_[0] > ref[1][0] and b_[0] > ref[2][0]
+                    print(f"{'✓ ' if ok else '  '}{ad:58} | 6 ay {f[0]:6.0f}$ | işlem {f[2]:3} | kazanan %{f[3]*100:3.0f} | düşüş %{abs(f[1])*100:3.0f} || ilk 4 ay {a_[0]:5.0f}$ | son 2 ay {b_[0]:5.0f}$", flush=True)
+                    return (f, a_, b_)
+                print("\n==================== ŞİMDİKİ DÜZEN vs TEKNİK ANALİZ ====================")
+                print("(✓ = hem ilk 4 ayda hem son 2 ayda şimdiki düzenden iyi)")
+                ref = satir("ŞİMDİKİ DÜZEN (balina kuralları, 6x, kâr koruma)", base_trs)
+                yok = sum(1 for t_ in base_trs if t_["ta"] is None)
+                print(f"   ({len(base_trs)} aday işlem, {yok} tanesinde yeterli mum geçmişi yok → filtreden geçmiş sayılır)")
+                print("\n-- FİLTRE: uymayan işleme girme --")
+                SON = {}
+                for ad, fn in FILT.items():
+                    trs = [t_ for t_ in base_trs if t_["ta"] is None or fn(t_, t_["ta"])]
+                    SON[ad] = satir(ad, trs, ref)
+                print("\n-- BOYUT: uyumluysa 1.3x büyük, uyumsuzsa 0.7x küçük gir --")
+                for ad, fn in FILT.items():
+                    trs = [dict(t_, size=t_.get("size", 1.0) * ((1.3 if fn(t_, t_["ta"]) else 0.7) if t_["ta"] else 1.0)) for t_ in base_trs]
+                    satir(ad, trs, ref)
+                print("\n-- Göstergeye göre kazanma oranı (şimdiki düzenin işlemleri, filtre olmadan) --")
+                for ad, fn in FILT.items():
+                    u = [t_ for t_ in base_trs if t_["ta"] and fn(t_, t_["ta"])]; d_ = [t_ for t_ in base_trs if t_["ta"] and not fn(t_, t_["ta"])]
+                    av = lambda xs: sum(x["ret"] for x in xs) / len(xs) * 100 if xs else 0
+                    print(f"   {ad:58} | uyumlu {len(u):3} işlem, ort. %{av(u):+5.1f}, kazanan %{100*sum(1 for x in u if x['ret']>0)/max(1,len(u)):3.0f} | uyumsuz {len(d_):3} işlem, ort. %{av(d_):+5.1f}, kazanan %{100*sum(1 for x in d_ if x['ret']>0)/max(1,len(d_)):3.0f}")
+                LEV = 5
+                return
             if os.environ.get("OPT") in ("3", "6"):
                 import random
                 if os.environ.get("OPT") == "6":
