@@ -153,14 +153,6 @@
  ],
  "ac": [
   {
-   "id": 18,
-   "t": 1796934173593,
-   "coin": "xyz:CRWV",
-   "side": "SHORT",
-   "marjin": 10.0,
-   "lev": 10
-  },
-  {
    "id": 25,
    "t": 1796944105910,
    "coin": "TRUMP",
@@ -403,6 +395,15 @@
    "id": 72,
    "t": 1797196902615,
    "coin": "xyz:SPCX",
+   "side": "SHORT",
+   "marjin": 11.4,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 75,
+   "t": 1797197637287,
+   "coin": "xyz:ORCL",
    "side": "SHORT",
    "marjin": 11.4,
    "lev": 10,
