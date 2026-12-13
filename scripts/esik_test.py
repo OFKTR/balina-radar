@@ -381,6 +381,22 @@ def main():
                     print("✓ = hem ilk 4 ayda hem son 2 ayda şu anki ayardan iyi")
                     print(f"{'deneme':60} | 6 ay  | işl | kaz  | düş  | ilk4ay | son2ay | gerçekçi (zarar)")
                     yaz(ref)
+                    if os.environ.get("KOMBO"):
+                        G2 = {0: .4, 1: .8, 2: 1.2, 3: 1.6}
+                        KOM = [
+                            ("A) güçlü TA", dict(kat=G2)),
+                            ("B) güçlü TA + 8 yer (aynı yön 5)", dict(kat=G2, rp={"maxpos": 8, "same": 5})),
+                            ("C) B + 21-100 50K$ & 2/3 uyum", dict(kat=G2, rp={"maxpos": 8, "same": 5}, kw={"B": {"t2_thr": 50_000}}, alt=(9, 2, 9))),
+                            ("D) C + ilk 20 tek 1M$ & 3/3 uyum", dict(kat=G2, rp={"maxpos": 8, "same": 5}, kw={"B": {"t2_thr": 50_000}, "top_solo": True}, alt=(3, 2, 9))),
+                            ("E) B + ilk 20 tek 1M$ & 3/3 uyum", dict(kat=G2, rp={"maxpos": 8, "same": 5}, kw={"top_solo": True}, alt=(3, 9, 9))),
+                            ("F) C ama 6 yer", dict(kat=G2, kw={"B": {"t2_thr": 50_000}}, alt=(9, 2, 9))),
+                            ("G) C + 5x", dict(kat=G2, rp={"maxpos": 8, "same": 5}, kw={"B": {"t2_thr": 50_000}}, alt=(9, 2, 9), lev=5)),
+                            ("H) D + 5x", dict(kat=G2, rp={"maxpos": 8, "same": 5}, kw={"B": {"t2_thr": 50_000}, "top_solo": True}, alt=(3, 2, 9), lev=5)),
+                        ]
+                        print("\n-- BİRLEŞİMLER --")
+                        for ad, kw_ in KOM:
+                            yaz(KUR(ad, **kw_))
+                        return
                     TEK = [
                         ("1a) ilk 20: tek 1M$ balina + 3/3 uyum", dict(kw={"top_solo": True}, alt=(3, 9, 9))),
                         ("1b) ilk 20: tek 1M$ balina + 2/3 uyum", dict(kw={"top_solo": True}, alt=(2, 9, 9))),
