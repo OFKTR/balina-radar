@@ -90,6 +90,10 @@ DEFAULTS = {
     "ust_min_balina": 2,             # ilk 20 coinde en az kaç balina
     "ust_pencere_saat": 2,           # ilk 20 coinde balinalar en fazla bu kadar saat arayla girmiş olmalı
     "alt_min_usd": 100_000,          # 21-100. coinlerde en az
+    "alt_tam_usd": 0,                # bunun altındaki girişlerde (alt_min_usd ile arası) teknik analiz şartı aranır
+    "alt_dusuk_uyum": 2,             # o küçük girişler için en az kaç gösterge aynı yönde olmalı
+    "ust_tek_uyum": 0,               # ilk 20 coinde tek balinayla girmek için gereken teknik analiz uyumu (0 = kapalı)
+    "ta_katlar": [0.6, 0.85, 1.15, 1.4],  # 0/3, 1/3, 2/3, 3/3 uyumda işlem büyüklüğü
     "hisse_modu": True,              # trade[XYZ] hisse/emtia piyasaları (NVDA, SP500, GOLD...)
     "hisse_siniri": 50,              # hacme göre ilk kaç hisse/emtia
     "hisse_min_usd": 250_000,        # tek balina en az bu kadar yeni pozisyon açarsa
@@ -788,12 +792,24 @@ def find_entries(book, coins, mids, cfg, st, t0):
                     addrs = [last["addr"]]
                     win = [last]
                 elif len(addrs) < cfg["ust_min_balina"]:
-                    if len(addrs) == 1:
-                        skip(st, coin, f"ilk 20 coin: 1 balina girdi ({usd_s(last['usd'])}), ikinci balina bekleniyor")
-                    continue
+                    tu = cfg.get("ust_tek_uyum", 0)
+                    uy_ = ta_uyum(coin, side) if tu and len(addrs) == 1 else None
+                    if uy_ is not None and uy_ >= tu:
+                        addrs, win = [last["addr"]], [last]       # tek balina ama trend tamamen aynı yönde
+                    else:
+                        if len(addrs) == 1:
+                            skip(st, coin, f"ilk 20 coin: 1 balina girdi ({usd_s(last['usd'])}), ikinci balina bekleniyor"
+                                 + (f" (teknik analiz {uy_}/3, tek balinayla girmek için {tu}/3 lazım)" if uy_ is not None else ""))
+                        continue
                 use = [next(e for e in reversed(win) if e["addr"] == a) for a in addrs]
             else:
                 use = [last]
+                if not last.get("srank") and last["usd"] < cfg.get("alt_tam_usd", 0):
+                    uy_ = ta_uyum(coin, side)
+                    if uy_ is None or uy_ < cfg.get("alt_dusuk_uyum", 2):
+                        skip(st, coin, f"küçük giriş ({usd_s(last['usd'])}): teknik analiz {uy_ if uy_ is not None else '?'}/3, "
+                                       f"{usd_s(cfg['alt_tam_usd'])} altı için en az {cfg.get('alt_dusuk_uyum', 2)}/3 lazım")
+                        continue
             key = f"{coin}|{side}|kopya|{last['addr']}|{last['t']}"
             if key in book.setdefault("used", {}):
                 continue
@@ -1127,11 +1143,19 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                         book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", t0)
                         continue
                     if cfg["ta_mod"] == "puan":
-                        ta_kat = TA_KAT[uy]
+                        ta_kat = (cfg.get("ta_katlar") or [TA_KAT[k] for k in range(4)])[uy]
                     elif cfg["ta_mod"] == "macd":
                         ta_kat = 1.3 if ta_bilgi(coin)["macd"] == sgn(fr["side"]) else 0.7
             fr["ta_uyum"], fr["ta_kat"] = uy, ta_kat
             margin = fr["marjin_usd"] if fr.get("marjin_usd") else base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0) * ta_kat
+            kullanilan = sum(p_.get("margin") or 0 for p_ in book["positions"].values())
+            if not elle and kullanilan + margin > base * 0.97:
+                bos_ = base * 0.97 - kullanilan
+                if bos_ * lev < MIN_NOTIONAL * 1.2:
+                    log(book, f"{coin}: bakiye dolu (açık işlemlerin marjini {kullanilan:.0f}$), atlandı")
+                    continue
+                log(book, f"{coin}: bakiye yetmediği için marjin {margin:.1f}$ → {bos_:.1f}$ küçültüldü")
+                margin = bos_
             usd = margin * lev
             if usd < MIN_NOTIONAL:
                 log(book, f"{coin}: emir çok küçük ({usd:.1f}$), atlandı")
