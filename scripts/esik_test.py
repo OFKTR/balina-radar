@@ -145,7 +145,7 @@ def main():
 
     def build(t1_each, t1_total, t1_win, t2_thr, s_thr=None, s_two=False, crypto=True, s_saat=None, kmin=0,
               tp=None, coin_k=None, conv=False, kwin=30, conv_t=(0.05, 0.2), conv_m=(0.6, 1.4), opp=0, kr_hs=False,
-              big=False):
+              big=False, top_solo=False):
         out, solo = [], collections.defaultdict(list)
         evs = []
         for e in eps:
@@ -173,13 +173,14 @@ def main():
                 prev = [x for x in evs[:i] if x["e"]["coin"] == e["coin"] and x["e"]["side"] == e["side"]
                         and x["e"]["addr"] != e["addr"] and ev["t"] - x["t"] <= t1_win * H
                         and x["e"]["tend"] > ev["t"]]
-                if not prev:
+                if not prev and not top_solo:
                     continue
-                if t1_total and size_at(prev[-1]["e"], ev["t"]) + size_at(e, ev["t"]) < t1_total:
+                if prev and t1_total and size_at(prev[-1]["e"], ev["t"]) + size_at(e, ev["t"]) < t1_total:
                     continue
-                use = [prev[-1]["e"]["addr"], e["addr"]]
+                use = [prev[-1]["e"]["addr"], e["addr"]] if prev else [e["addr"]]
+                solo_ = not prev
             else:
-                use = [e["addr"]]
+                use = [e["addr"]]; solo_ = False
             if not all(karne_ok(a, ev["t"], "h" if e["crank"] > 1000 else "k") for a in use):
                 continue
             if s_saat and e["crank"] > 1000 and us_closed(ev["t"], s_saat):
@@ -203,7 +204,7 @@ def main():
             if kr_hs and e["crank"] <= 1000 and us_closed(ev["t"], "haftasonu"):
                 continue
             out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"],
-                        "ret": ev["ret"], "why": ev["why"], "size": size})
+                        "ret": ev["ret"], "why": ev["why"], "size": size, "usd": ev["usd"], "crank": e["crank"], "solo": solo_})
         return out
 
     def run(trs, fixed=False):
@@ -255,10 +256,10 @@ def main():
                 for o in sorted(open_):
                     eq += o[1]; peak = max(peak, eq); mdd = min(mdd, eq / peak - 1)
                 return eq, mdd, n, (w / n if n else 0)
-            def bigev():
+            def bigev(kr=10_000_000, hs=5_000_000):
                 out = []
                 for e in eps:
-                    ev = event(e, 5_000_000 if e["crank"] > 1000 else 10_000_000)
+                    ev = event(e, hs if e["crank"] > 1000 else kr)
                     if ev and ev["t"] - e["pts"][0][0] <= 10 * 60_000:
                         out.append({"t": ev["t"] + 120_000, "out": ev["out"], "coin": e["coin"], "side": e["side"], "ret": ev["ret"], "why": ev["why"]})
                 return out
@@ -275,7 +276,7 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
-            if os.environ.get("OPT") in ("7", "8"):
+            if os.environ.get("OPT") in ("7", "8", "9"):
                 # ---------- TEKNİK ANALİZ FİLTRELERİ: sadece işlemden önce kapanmış 1s mumlarla, ileriye bakmadan ----------
                 import math
                 IND = {}
@@ -325,6 +326,114 @@ def main():
                     "trend + RSI aşırı değil": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and not ((L_(tr) and x["r1"] > 70) or (not L_(tr) and x["r1"] < 30)),
                     "trend + MACD aynı yönde": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and (x["h4"] > 0) == L_(tr),
                 }
+
+                if os.environ.get("OPT") == "9":
+                    import random
+                    def uyum(x, side):
+                        L = side == "LONG"
+                        return sum([(x["h4"] > 0) == L, (x["e50"] > x["e200"]) == L, (x["m24"] > 0) == L])
+                    def mc(trs, n):
+                        r = [MF * t_["ret"] * t_.get("size", 1.0) for t_ in trs]
+                        if not r: return 0, 0
+                        m = sum(r) / len(r); pool = [x - .5 * m for x in r]; outs = []
+                        random.seed(7)
+                        for _ in range(8000):
+                            eq = pk = 100.0
+                            for _ in range(n):
+                                eq *= 1 + random.choice(pool); pk = max(pk, eq)
+                                if eq < pk * .6: break
+                            outs.append(eq)
+                        outs.sort(); return outs[len(outs) // 2], 100 * sum(1 for o in outs if o < 100) / len(outs)
+                    STD = {"kat": {0: .6, 1: .85, 2: 1.15, 3: 1.4}}
+                    def KUR(ad, kw=None, pp=None, rp=None, big=(10e6, 5e6), lev=4, kat=None, alt=None):
+                        """alt: (top20 tek balina min uyum, 21-100 düşük eşik min uyum, hisse düşük eşik min uyum)"""
+                        global LEV
+                        LEV = lev; old = dict(P); P.update({"be": 1.5}); P.update(pp or {})
+                        bk = dict(B); bk.update((kw or {}).get("B", {}))
+                        kw2 = {k: v for k, v in (kw or {}).items() if k != "B"}
+                        trs = build(**bk, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6), **kw2) + (bigev(*big) if big else [])
+                        kt = kat or STD["kat"]; out = []
+                        for t_ in trs:
+                            x = ta(t_); u = uyum(x, t_["side"]) if x else None
+                            low = t_.get("solo") or (20 < t_.get("crank", 0) <= 1000 and t_.get("usd", 1e9) < B["t2_thr"]) \
+                                or (t_.get("crank", 0) > 1000 and t_.get("usd", 1e9) < B["s_thr"])
+                            if alt and u is None and low: continue
+                            if alt and u is not None:
+                                if t_.get("solo") and t_.get("crank", 0) <= 20 and u < alt[0]: continue
+                                if 20 < t_.get("crank", 0) <= 1000 and t_.get("usd", 1e9) < B["t2_thr"] and u < alt[1]: continue
+                                if t_.get("crank", 0) > 1000 and t_.get("usd", 1e9) < B["s_thr"] and u < alt[2]: continue
+                            elif t_.get("solo"):
+                                continue
+                            if u is not None: t_ = dict(t_, size=t_.get("size", 1.0) * kt[u])
+                            out.append(t_)
+                        rp = rp or {}
+                        f = runp(out, **rp); a_ = runp(out, end=T4, **rp); b_ = runp(out, start=T4, **rp); g = mc(out, f[2])
+                        P.clear(); P.update(old); LEV = 5
+                        return (ad, f, a_, b_, g)
+                    rows = [KUR("0) ŞU ANKİ AYAR (4x + teknik analiz boyutu)")]
+                    ref = rows[0]
+                    def yaz(r):
+                        ad, f, a_, b_, g = r
+                        ok = a_[0] > ref[2][0] and b_[0] > ref[3][0]
+                        print(f"{'✓ ' if ok else '  '}{ad:58} | {f[0]:5.0f}$ | {f[2]:4} | %{f[3]*100:3.0f} | %{abs(f[1])*100:3.0f} | {a_[0]:5.0f}$ | {b_[0]:5.0f}$ | {g[0]:5.0f}$ (%{g[1]:.0f})", flush=True)
+                        return ok
+                    print("\n==================== KAZANCI ARTIRMA ARAŞTIRMASI ====================")
+                    print("✓ = hem ilk 4 ayda hem son 2 ayda şu anki ayardan iyi")
+                    print(f"{'deneme':60} | 6 ay  | işl | kaz  | düş  | ilk4ay | son2ay | gerçekçi (zarar)")
+                    yaz(ref)
+                    TEK = [
+                        ("1a) ilk 20: tek 1M$ balina + 3/3 uyum", dict(kw={"top_solo": True}, alt=(3, 9, 9))),
+                        ("1b) ilk 20: tek 1M$ balina + 2/3 uyum", dict(kw={"top_solo": True}, alt=(2, 9, 9))),
+                        ("1c) 21-100: 50K$ eşik + 2/3 uyum", dict(kw={"B": {"t2_thr": 50_000}}, alt=(9, 2, 9))),
+                        ("1d) 21-100: 50K$ eşik + 3/3 uyum", dict(kw={"B": {"t2_thr": 50_000}}, alt=(9, 3, 9))),
+                        ("1e) hisse: 100K$ eşik + 2/3 uyum", dict(kw={"B": {"s_thr": 100_000}}, alt=(9, 9, 2))),
+                        ("1f) hisse: 100K$ eşik + 3/3 uyum", dict(kw={"B": {"s_thr": 100_000}}, alt=(9, 9, 3))),
+                        ("2a) teknik analiz daha güçlü (0.4/0.8/1.2/1.6)", dict(kat={0: .4, 1: .8, 2: 1.2, 3: 1.6})),
+                        ("2b) teknik analiz çok güçlü (0.3/0.7/1.3/1.9)", dict(kat={0: .3, 1: .7, 2: 1.3, 3: 1.9})),
+                        ("3a) balina %50 büyütünce biz de ekle", dict(pp={"add": 0.5})),
+                        ("3b) balina 2 katına çıkınca biz de ekle", dict(pp={"add": 1.0})),
+                        ("4a) 8 işlem yeri, aynı yönde 5", dict(rp={"maxpos": 8, "same": 5})),
+                        ("4b) 8 işlem yeri, aynı yönde 6", dict(rp={"maxpos": 8, "same": 6})),
+                        ("5a) dev balina 5M$ (hisse 2M$)", dict(big=(5e6, 2e6))),
+                        ("5b) dev balina 3M$ (hisse 1M$)", dict(big=(3e6, 1e6))),
+                        ("6a) kâr koruma 1.0x", dict(pp={"be": 1.0})),
+                        ("6b) kâr koruma 2.0x", dict(pp={"be": 2.0})),
+                        ("6c) balina %40'a inince çık (şu an %25)", dict(pp={"exit_frac": 0.4})),
+                        ("7a) 5x (karşılaştırma)", dict(lev=5)),
+                    ]
+                    iyi = []
+                    for ad, kw_ in TEK:
+                        r = KUR(ad, **kw_); rows.append(r)
+                        if yaz(r) and abs(r[1][1]) <= abs(ref[1][1]) + 0.05:
+                            iyi.append((ad, kw_, r))
+                    print("\n-- İKİ DÖNEMDE DE İYİ OLANLARIN BİRLEŞİMİ (adım adım ekleyerek) --")
+                    iyi.sort(key=lambda z: -z[2][4][0])                # gerçekçi senaryoya göre en iyiden
+                    birlesik = {}
+                    def birlestir(a, b):
+                        c = {k: (dict(v) if isinstance(v, dict) else v) for k, v in a.items()}
+                        for k, v in b.items():
+                            if k in ("kw", "pp", "rp") and k in c:
+                                if k == "kw" and "B" in c[k] and "B" in v:
+                                    c[k] = dict(c[k]); c[k].update(v); c[k]["B"] = {**a[k]["B"], **v["B"]}
+                                else:
+                                    c[k] = {**c[k], **v}
+                            elif k == "alt" and "alt" in c:
+                                c[k] = tuple(min(x, y) for x, y in zip(c[k], v))
+                            else:
+                                c[k] = v
+                        return c
+                    best = ref; adlar = []
+                    for ad, kw_, r in iyi:
+                        aday = birlestir(birlesik, kw_)
+                        r2 = KUR("+ " + ad, **aday)
+                        tut = r2[2][0] >= best[2][0] and r2[3][0] >= best[3][0] and r2[4][0] >= best[4][0] - 1 and abs(r2[1][1]) <= abs(ref[1][1]) + 0.05
+                        print(("TUTULDU " if tut else "atıldı  ") + f"{r2[0]:56} | {r2[1][0]:5.0f}$ | işlem {r2[1][2]} | düşüş %{abs(r2[1][1])*100:.0f} | ilk4 {r2[2][0]:.0f}$ | son2 {r2[3][0]:.0f}$ | gerçekçi {r2[4][0]:.0f}$ (%{r2[4][1]:.0f})", flush=True)
+                        if tut:
+                            birlesik, best = aday, r2; adlar.append(ad)
+                    print("\nSONUÇ:", " + ".join(adlar) if adlar else "hiçbir ekleme iki dönemde de iyileştirmedi")
+                    print(f"   şu anki: {ref[1][0]:.0f}$ düşüş %{abs(ref[1][1])*100:.0f} gerçekçi {ref[4][0]:.0f}$ (%{ref[4][1]:.0f}) → en iyi birleşim: {best[1][0]:.0f}$ düşüş %{abs(best[1][1])*100:.0f} gerçekçi {best[4][0]:.0f}$ (%{best[4][1]:.0f})")
+                    print("   birleşim ayarları:", birlesik)
+                    return
 
                 if os.environ.get("OPT") == "8":
                     import random
