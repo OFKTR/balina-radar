@@ -1266,6 +1266,110 @@ def tg_ozet(st, book, cfg, mids):
             print("özet gönderilemedi", e)
 
 
+# ---------------- ASİSTAN: açık işlemlere yorum ----------------
+DURUM_AD = {"guclu": "🟢 Balinalar seninle", "zayif": "🟡 Zayıf destek", "desteksiz": "⚪ Arkasında balina yok",
+            "cikti": "🟠 Balinalar çıktı", "ters": "🔴 Balinalar ters yönde"}
+
+
+def hafta_sonu():
+    t = time.gmtime()
+    return t.tm_wday in (5, 6) or (t.tm_wday == 4 and t.tm_hour >= 20) or (t.tm_wday == 0 and (t.tm_hour, t.tm_min) < (14, 30))
+
+
+def asistan(st, book, data, vip, mids):
+    """Her açık işlem için: balina desteği + kısa tavsiye. Kural tabanlı, anlık."""
+    vm = {v["addr"]: v for v in vip or []}
+    gordu = st.setdefault("destek_gordu", {})
+    out = {}
+    for c, p in book.get("positions", {}).items():
+        cls = "hisse" if ":" in c else "kripto"
+        key = f"{c}|{p['t']}"
+        ay, te = [], []
+        for w in data.get("whales", []):
+            for q in w.get("pos", []):
+                if q["coin"] != c or q.get("is_hedge"):
+                    continue
+                g = guven_py(vm[w["addr"]], cls)[0] if w["addr"] in vm else None
+                (ay if q["side"] == p["side"] else te).append((q["usd"], g or 0))
+        ay_usd, te_usd = sum(x[0] for x in ay), sum(x[0] for x in te)
+        en_g = max([x[1] for x in ay] or [0])
+        if ay:
+            gordu[key] = True
+        if te_usd >= 100_000 and te_usd > ay_usd:
+            durum = "ters"
+        elif not ay:
+            durum = "cikti" if gordu.get(key) else "desteksiz"
+        elif en_g >= 55 and ay_usd >= 100_000:
+            durum = "guclu"
+        else:
+            durum = "zayif"
+        px = mids.get(c) or p["entry"]
+        s_ = sgn(p["side"])
+        u = p["sz"] * (px - p["entry"]) * s_
+        stop_uz = abs(px - p["stop"]) / px * 100 if px else 99
+        risk = p["sz"] * abs(px - p["stop"])
+        elle = p.get("mode") == "elle"
+        kar = u > 0.05 * (p.get("margin") or 1)
+        zarar = u < -0.05 * (p.get("margin") or 1)
+        t = []
+        if not elle:
+            t.append("Bu botun işlemi: balinalar azaltınca azaltır, çıkınca çıkar. Bir şey yapmana gerek yok.")
+            if durum in ("cikti", "ters"):
+                t.append("Balinalar çıktığı için bot bu işlemi birazdan kapatır.")
+        else:
+            if durum == "guclu":
+                t.append(f"{len(ay)} balina ({usd_s(ay_usd)}) aynı yönde, en güvenilirinin puanı {en_g}. Beklemek mantıklı görünüyor.")
+                if not p.get("takip"):
+                    t.append("“Balinayla birlikte çık” açık değil; balinalar çıkarsa sana Telegram'dan haber vereceğim.")
+            elif durum == "zayif":
+                t.append(f"Arkasında sadece {usd_s(ay_usd)}'lık, güven puanı {en_g} olan balina var. Destek zayıf.")
+            elif durum == "ters":
+                t.append(f"Takip ettiğimiz balinalardan {usd_s(te_usd)} ters yönde, seninle aynı yönde {usd_s(ay_usd)}.")
+                t.append("Zarardasın, çıkmayı düşünebilirsin." if zarar else "Kârdayken kârı almayı düşünebilirsin." if kar else "Dikkatli ol.")
+            else:
+                if durum == "cikti":
+                    t.append("Bu işlemde olan balinalar pozisyonlarını kapattı.")
+                else:
+                    t.append("Takip ettiğimiz hiçbir balina bu işlemde değil, tamamen senin tahminin.")
+                if kar:
+                    t.append(f"Şu an {u:.2f}$ kârdasın; arkasında kimse yokken kârı almayı düşünebilirsin.")
+                elif zarar:
+                    t.append(f"Şu an {abs(u):.2f}$ zarardasın. Stop yerinde; stop olursa yaklaşık {risk:.2f}$ daha kaybedersin.")
+                else:
+                    t.append(f"Başa baş. Stop olursa en fazla yaklaşık {risk:.2f}$ kaybedersin.")
+        if stop_uz < 2.5:
+            t.append(f"⚠️ Stopa çok yakın (%{stop_uz:.1f}).")
+        if cls == "hisse" and hafta_sonu():
+            t.append("Hafta sonu hisse piyasası kapalı; pazartesi açılışta fiyat sert sıçrayabilir.")
+        out[c] = {"durum": durum, "ad": DURUM_AD[durum], "ayni_usd": round(ay_usd), "ayni_n": len(ay),
+                  "en_guven": en_g, "ters_usd": round(te_usd), "stop_uz": round(stop_uz, 1), "risk": round(risk, 2),
+                  "tavsiye": " ".join(t)}
+    for k in [k for k in gordu if k.split("|")[0] not in book.get("positions", {})]:
+        del gordu[k]
+    return out
+
+
+def tg_asistan(st, book, ast):
+    """Elle işlemlerin desteği bozulunca ya da stopa çok yaklaşınca haber ver."""
+    if not os.environ.get("TG_TOKEN", "").strip():
+        return
+    son = st.setdefault("destek_son", {})
+    for c, a in ast.items():
+        p = book["positions"].get(c)
+        if not p or p.get("mode") != "elle":
+            continue
+        key = f"{c}|{p['t']}"
+        eski = son.get(key)
+        if eski is not None and eski != a["durum"] and a["durum"] in ("cikti", "ters", "guclu"):
+            tg_send(st, f"🧠 {nm_(c)} {p['side']}: {a['ad']}\n{a['tavsiye']}")
+        if a["stop_uz"] < 2.5 and not son.get(key + "|stop"):
+            son[key + "|stop"] = True
+            tg_send(st, f"⚠️ {nm_(c)} {p['side']} stopa çok yakın (%{a['stop_uz']}). Stop olursa yaklaşık {a['risk']:.2f}$ kayıp.")
+        son[key] = a["durum"]
+    for k in [k for k in son if k.split("|")[0] not in book.get("positions", {})]:
+        del son[k]
+
+
 def guven_py(v, cls):
     k = v.get(cls) or {}
     if k.get("engelli"):
@@ -1547,6 +1651,15 @@ def main():
            "watch": [{"coin": c["coin"], "fresh": c.get("fresh"), "score": c.get("score"), "evre": c.get("evre"),
                       "sig_side": c.get("sig_side"), "skip": st.get("skips", {}).get(c["coin"])}
                      for c in data["coins"] if c.get("fresh") or c.get("evre")]}
+    try:
+        gb = st["books"].get("gercek")
+        if gb:
+            ast = asistan(st, gb, data, pub["vip"], mids)
+            for p_ in (pub.get("books", {}).get("gercek") or {}).get("positions", []):
+                p_["asistan"] = ast.get(p_["coin"])
+            tg_asistan(st, gb, ast)
+    except Exception as e:
+        traceback.print_exc(); print("asistan hatası", e)
     try:
         if os.environ.get("TG_TOKEN", "").strip() and not st.get("tg_chat"):
             tg_chat(st)                                   # sohbeti her turda ara (dakikada bir), bulunca hoş geldin mesajı

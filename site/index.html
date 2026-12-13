@@ -316,6 +316,11 @@ input,select,textarea{border-radius:12px!important}
 .krw{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .krn{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
 .kh{font-size:13px;color:var(--mut)}.kv{font-size:24px;font-weight:750;margin:4px 0 2px;letter-spacing:-.02em}.ks{font-size:12px;color:var(--mut);line-height:1.5}
+
+.ast{margin:12px 0 2px;padding:10px 12px;border-radius:12px;background:var(--card2);border-left:3px solid var(--mut2)}
+.ast.guclu{border-left-color:var(--g)}.ast.zayif{border-left-color:var(--y)}.ast.ters{border-left-color:var(--r)}.ast.cikti{border-left-color:#f08a24}
+.ast .ad{font-size:13px;font-weight:650}.ast .tv{font-size:12.5px;color:var(--mut);margin-top:3px;line-height:1.5}
+.astc .al{font-size:13.5px;line-height:1.5;padding:7px 0;border-bottom:1px solid var(--line)}.astc .al:last-child{border:0}
 </style>
 </head>
 <body>
@@ -629,6 +634,7 @@ function posCard(p){
  <div class="track"><div class="ln"></div><div class="mk" style="left:${pos(p.stop)}%" title="stop"></div><div class="mk" style="left:${pos(p.entry)}%;background:var(--txt)" title="giriş"></div><div class="now ${p.upnl>=0?"g":"r"}" style="left:${pos(now)}%;background:currentColor"></div></div>
  <div class="trl"><span>Stop <b>${px(p.stop)}</b></span><span>Giriş <b>${px(p.entry)}</b></span><span>Şimdi <b>${px(now)}</b></span></div>
  <div class="ent">Stopa uzaklık <b>%${kalan.toFixed(1)}</b> · marjin <b>$${mg.toFixed(2)}</b>${t.inanc&&t.inanc!=1?` · balina hesabının <b>%${Math.round((t.inanc_oran||0)*100)}</b>'ini koydu → <b>${t.inanc}x</b> büyüklük`:""}${p.cohort_ratio!=null?` · balina pozisyonunun <b>%${Math.round(p.cohort_ratio*100)}</b>'i duruyor`:""}${p.realized?` · alınan <b class="${p.realized>=0?"g":"r"}">${money(p.realized)}</b>`:""}</div>
+ ${p.asistan?`<div class="ast ${p.asistan.durum}"><div class="ad">${esc(p.asistan.ad)}</div><div class="tv">${esc(p.asistan.tavsiye)}</div></div>`:""}
  <div class="acts"><a class="btn kill" href="${kapatURL(p.coin)}" target="_blank" rel="noopener">✕ Kapat</a><a class="btn" href="${hlURL(p.coin)}" target="_blank" rel="noopener">Hyperliquid'de aç ↗</a></div></div>`}
 
 
@@ -694,6 +700,16 @@ function rBot2(){
  ${b.halted?`<div class="warn">⛔ <span>${esc(b.halt_reason)}. Bot durdu; bot_ayar.json'da bir şey değiştirince yeniden başlar.</span></div>`:""}${b.day_blocked?`<div class="warn">⏸ <span>Günlük kayıp sınırına gelindi, yarına kadar yeni işlem açılmayacak.</span></div>`:""}</div>`;
  const kb=(BOT.komut||{}).bekleyen||[];
  if(kb.length)h+=`<div class="err">⏳ Kapatma isteği bekliyor: ${kb.map(k=>esc(nm(k.coin))).join(", ")} — bot 1-2 dakika içinde işleyecek.</div>`;
+ const AS=ps.filter(p=>p.asistan);
+ if(AS.length){const say=d=>AS.filter(p=>p.asistan.durum==d),bz=[...say("ters"),...say("cikti")],ds=say("desteksiz").filter(p=>p.mode=="elle"),gs=say("guclu"),
+  yak=AS.filter(p=>p.asistan.stop_uz<2.5),or=(typeof oneriler=="function"&&D)?[...oneriler("kripto"),...oneriler("hisse")].filter(o=>o.ok&&!ps.some(p=>p.coin==o.coin)).sort((a,c)=>c.sc-a.sc)[0]:null,bos=(cfg.elle_max||3)-pS.length;
+  const L=[];
+  if(bz.length)L.push(`🔴 <b>${bz.map(p=>nm(p.coin)).join(", ")}</b>: balinalar çıktı ya da ters döndü, bak.`);
+  if(yak.length)L.push(`⚠️ <b>${yak.map(p=>nm(p.coin)).join(", ")}</b> stopa çok yakın.`);
+  if(ds.length)L.push(`⚪ <b>${ds.map(p=>nm(p.coin)).join(", ")}</b>: arkasında balina yok, tamamen senin tahminin.`);
+  if(gs.length)L.push(`🟢 <b>${gs.map(p=>nm(p.coin)).join(", ")}</b>: balinalar seninle.`);
+  if(or)L.push(`⭐ Şu an en güçlü öneri <b>${esc(nm(or.coin))} <span class="${or.side=="LONG"?"g":"r"}">${or.side}</span></b> (puan ${or.sc}). ${bos>0?`Senin ${bos} boş yerin var.`:`Girmek için önce bir elle işlemini kapatman lazım (${pS.length}/${cfg.elle_max||3} dolu).`} <a href="#" onclick="acHazir('${or.coin}','${or.side}');return false" style="color:var(--y)">Aç</a>`);
+  if(L.length)h+=`<div class="grp"><h2>🧠 Asistan</h2><span class="n">anlık yorum · tavsiye değil, karar senin</span></div><div class="card astc">${L.map(x=>`<div class="al">${x}</div>`).join("")}</div>`}
  const kr=b.karne;
  if(kr){const kc=(k,ad,ik)=>{const w=k.n?Math.round(k.kazanan/k.n*100):0;return `<div class="krn"><div class="kh">${ik} ${ad}</div><div class="kv num ${k.net>=0?"g":"r"}">${k.net>=0?"+":"−"}$${Math.abs(k.net).toFixed(2)}</div><div class="ks">${k.n} işlem · %${w} kazanan${k.n?`<br>en iyi ${money(k.en_iyi)} · en kötü ${money(k.en_kotu)}`:""}</div></div>`};
   h+=`<div class="grp"><h2>Karne</h2><span class="n">kapanan işlemler · ücret düşülmüş</span></div><div class="krw">${kc(kr.bot,"Bot","🤖")}${kc(kr.sen,"Sen","👤")}</div>`}
