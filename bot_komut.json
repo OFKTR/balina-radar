@@ -354,6 +354,15 @@
    "marjin": 11.3,
    "lev": 10,
    "takip": true
+  },
+  {
+   "id": 54,
+   "t": 1797183285001,
+   "coin": "xyz:CL",
+   "side": "SHORT",
+   "marjin": 11.3,
+   "lev": 10,
+   "takip": true
   }
  ]
 }
