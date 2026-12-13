@@ -52,7 +52,8 @@ DEFAULTS = {
     "toplam_max_dusus_yuzde": 40,    # zirveden bu kadar düşüşte hepsini kapat ve dur
     "stop_sonrasi_bekle_saat": 6,
     "kar_koru_R": 1.5,
-    "elle_max": 3,                   # senin elle açtığın işlemler için ayrı yer (botun yerlerini doldurmaz)
+    "elle_max": 3,                   # senin elle açtığın işlemler için kendi yerin
+    "bot_yedek": 2,                  # botun boş yerlerini sen de kullanabilirsin ama bota her zaman bu kadar yer + parası kalır
     "fren_kaldirac": 3,              # otomatik fren devredeyken kaldıraç
     "fren_min_islem": 12,            # fren için en az kaç bot işlemine bakılır (son 20)
     "ozet_saat": 22,                 # Telegram akşam özeti (İstanbul saati)               # kopya işlemde kâr stop mesafesinin bu katına gelince stop girişe (0 = kapalı)
@@ -898,6 +899,17 @@ def fren_kontrol(book, cfg):
             .format(n=len(hs), t=book["fren_bilgi"]["toplam"], k=cfg["fren_kaldirac"] if book["fren"] else cfg["vip_kaldirac"]))
 
 
+def elle_limit(book, cfg):
+    """Senin işlem yerin: kendi elle_max yerin + botun boş duran yerleri (bota her zaman bot_yedek yer kalır)."""
+    n_bot = sum(1 for p in book.get("positions", {}).values() if p.get("mode") != "elle")
+    return cfg.get("elle_max", 3) + max(0, cfg["max_pozisyon"] - n_bot - cfg.get("bot_yedek", 2))
+
+
+def bot_yedek_para(book, cfg, eq):
+    """Botun yedekteki yerleri için ayrılan marjin (normal büyüklükte işlem başına)."""
+    return cfg.get("bot_yedek", 2) * eq * cfg["marjin_yuzde"] / 100 * cfg.get("vip_boyut", 1)
+
+
 def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     book["_name"] = name
     eq = be.equity()
@@ -986,8 +998,13 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             why = "bu coinde zaten botun açık işlemi var"
         elif book["halted"]:
             why = "bot durmuş durumda (zirveden düşüş koruması)"
-        elif sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") + len(manual) >= cfg.get("elle_max", 3):
-            why = f"senin için ayrılan {cfg.get('elle_max', 3)} işlem yeri dolu (botun {cfg['max_pozisyon']} yeri ayrı)"
+        elif sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") + len(manual) >= elle_limit(book, cfg):
+            why = (f"senin işlem yerin dolu ({elle_limit(book, cfg)} yer: kendi {cfg.get('elle_max', 3)} yerin + botun boş yerleri; "
+                   f"bota her zaman {cfg.get('bot_yedek', 2)} yer bırakılıyor)")
+        elif sum(p_.get("margin") or 0 for p_ in book["positions"].values()) + sum(m[3].get("_mg", 0) for m in manual) + mg_ \
+                + bot_yedek_para(book, cfg, base) > base * 0.95:
+            why = (f"bakiye yetmiyor: açık işlemlerin marjini + bu işlem + botun {cfg.get('bot_yedek', 2)} işlemi için ayrılan "
+                   f"~{bot_yedek_para(book, cfg, base):.0f}$ bakiyeyi aşıyor")
         elif not (5 <= mg_ <= 0.5 * base):
             why = f"tutar 5$ ile bakiyenin yarısı ({0.5 * base:.0f}$) arasında olmalı"
         elif not (1 <= lv_ <= 10):
@@ -1008,7 +1025,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                 log(book, f"elle açma ({coin} {side}): şu an bu işlemde güvenilir balina yok, balina takibi olmadan açılıyor")
         manual.append((1000, coin, coins.get(coin) or {"coin": coin},
                        {"side": side, "whales": len(addrs), "against": None, "addrs": addrs, "usd": 0, "avg_px": None,
-                        "takip": bool(addrs),
+                        "takip": bool(addrs), "_mg": mg_,
                         "mode": "elle", "follow_only": True, "marjin_usd": mg_, "lev": lv_,
                         "key": f"elle|{k.get('id')}", "first": t0}, mids[coin]))
 
@@ -1020,8 +1037,8 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
             n_bot = sum(1 for p_ in book["positions"].values() if p_.get("mode") != "elle")
             if not elle and n_bot >= cfg["max_pozisyon"]:
                 continue
-            if elle and sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") >= cfg.get("elle_max", 3):
-                log(book, f"elle açma: {coin} için senin {cfg.get('elle_max', 3)} işlem yerin dolu")
+            if elle and sum(1 for p_ in book["positions"].values() if p_.get("mode") == "elle") >= elle_limit(book, cfg):
+                log(book, f"elle açma: {coin} için senin işlem yerin dolu")
                 continue
             if name == "gercek" and coin not in book["positions"] and be.exchange_size(coin) > 0:
                 skip(st, coin, "bu coinde borsada senin elle açtığın bir pozisyon var, bot karışmıyor")

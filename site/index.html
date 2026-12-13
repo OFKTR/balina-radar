@@ -642,7 +642,7 @@ function acForm(){
  const kr=Object.keys(D?.coin_rank||{}),hs=Object.keys(D?.stock_rank||{}),cfg=BOT?.cfg||{};
  const opts=[...kr.map(c=>`<option value="${esc(c)}">`),...hs.map(c=>`<option value="${esc(nm(c))} (hisse)">`)].join("");
  return `<details class="fold"><summary>Kendin işlem aç <span>bot stopunu koyar</span></summary><div class="in">
- <div class="note" style="margin:0 0 10px">Seçtiğin işlemi bot açar ve borsaya stop koyar. Senin işlemlerin için ayrı ${cfg.elle_max||3} yer var, botun ${cfg.max_pozisyon||6} yerini doldurmaz. Balina karnesini etkilemez.</div>
+ <div class="note" style="margin:0 0 10px">Seçtiğin işlemi bot açar ve borsaya stop koyar. Senin ${cfg.elle_max||3} yerin var; bot boş duran yerlerini de kullanabilirsin (bota her zaman ${cfg.bot_yedek??2} yer kalır). Balina karnesini etkilemez.</div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
  <label style="grid-column:1/3;font-size:12px;color:var(--mut)">Coin / hisse<input id="acC" list="acL" placeholder="BTC, HYPE, NVDA (hisse)…" autocomplete="off" value="${esc(acV.c)}" oninput="acV.c=this.value" style="display:block;width:100%;margin-top:4px;background:var(--card2);border:1px solid var(--line2);border-radius:11px;color:var(--txt);font:inherit;font-size:14px;padding:9px 10px"><datalist id="acL">${opts}</datalist></label>
  <button class="btn" id="acLong" onclick="acYon('LONG')" style="border-color:${acS=="LONG"?"var(--g)":"var(--line2)"};color:${acS=="LONG"?"var(--g)":"var(--txt)"}">▲ Long</button>
@@ -686,7 +686,7 @@ function rBot2(){
  if(!BOT)return `<div class="empty">Bot verisi henüz yok. İlk tur birkaç dakika içinde gelir.</div>`;
  const b=(BOT.books||{}).gercek||(BOT.books||{}).sanal||{},cfg=BOT.cfg||{};
  const stt={kapali:["N","Kapalı"],aktif:["L","Gerçek para · aktif"],bagli_bekliyor:["Y","Bağlı · kapalı"],anahtar_yok:["Y","Anahtar yok"],hata:["S","Hata"],hepsini_kapat:["S","Acil kapat"]}[BOT.real_status]||["N",BOT.real_status];
- const ps=b.positions||[],mx=cfg.max_pozisyon||6,pB=ps.filter(p=>p.mode!="elle"),pS=ps.filter(p=>p.mode=="elle"),em=cfg.elle_max||3;
+ const ps=b.positions||[],mx=cfg.max_pozisyon||6,pB=ps.filter(p=>p.mode!="elle"),pS=ps.filter(p=>p.mode=="elle"),em=elleLim(cfg,pB.length);
  const canli=LA&&Date.now()-LA.t<30e3,eqv=canli?LA.eq:(b.equity??0),pnlv=canli&&b.start?eqv-b.start:b.pnl,pctv=canli&&b.start?(eqv/b.start-1)*100:b.pnl_pct;
  const day=b.day_pnl!=null?b.day_pnl:null;
  let h=`<div class="card hero" style="--glow:${(b.pnl||0)>=0?"#3ee6b822":"#ff7b6b22"}"><div class="ttl"><span>Bakiye</span><span class="pill ${stt[0]}" style="margin:0">${stt[1]}</span></div>
@@ -702,13 +702,13 @@ function rBot2(){
  if(kb.length)h+=`<div class="err">⏳ Kapatma isteği bekliyor: ${kb.map(k=>esc(nm(k.coin))).join(", ")} — bot 1-2 dakika içinde işleyecek.</div>`;
  const AS=ps.filter(p=>p.asistan);
  if(AS.length){const say=d=>AS.filter(p=>p.asistan.durum==d),bz=[...say("ters"),...say("cikti")],ds=say("desteksiz").filter(p=>p.mode=="elle"),gs=say("guclu"),
-  yak=AS.filter(p=>p.asistan.stop_uz<2.5),or=(typeof oneriler=="function"&&D)?[...oneriler("kripto"),...oneriler("hisse")].filter(o=>o.ok&&!ps.some(p=>p.coin==o.coin)).sort((a,c)=>c.sc-a.sc)[0]:null,bos=(cfg.elle_max||3)-pS.length;
+  yak=AS.filter(p=>p.asistan.stop_uz<2.5),or=(typeof oneriler=="function"&&D)?[...oneriler("kripto"),...oneriler("hisse")].filter(o=>o.ok&&!ps.some(p=>p.coin==o.coin)).sort((a,c)=>c.sc-a.sc)[0]:null,bos=em-pS.length;
   const L=[];
   if(bz.length)L.push(`🔴 <b>${bz.map(p=>nm(p.coin)).join(", ")}</b>: balinalar çıktı ya da ters döndü, bak.`);
   if(yak.length)L.push(`⚠️ <b>${yak.map(p=>nm(p.coin)).join(", ")}</b> stopa çok yakın.`);
   if(ds.length)L.push(`⚪ <b>${ds.map(p=>nm(p.coin)).join(", ")}</b>: arkasında balina yok, tamamen senin tahminin.`);
   if(gs.length)L.push(`🟢 <b>${gs.map(p=>nm(p.coin)).join(", ")}</b>: balinalar seninle.`);
-  if(or)L.push(`⭐ Şu an en güçlü öneri <b>${esc(nm(or.coin))} <span class="${or.side=="LONG"?"g":"r"}">${or.side}</span></b> (puan ${or.sc}). ${bos>0?`Senin ${bos} boş yerin var.`:`Girmek için önce bir elle işlemini kapatman lazım (${pS.length}/${cfg.elle_max||3} dolu).`} <a href="#" onclick="acHazir('${or.coin}','${or.side}');return false" style="color:var(--y)">Aç</a>`);
+  if(or)L.push(`⭐ Şu an en güçlü öneri <b>${esc(nm(or.coin))} <span class="${or.side=="LONG"?"g":"r"}">${or.side}</span></b> (puan ${or.sc}). ${bos>0?`Senin ${bos} boş yerin var.`:`Girmek için önce bir elle işlemini kapatman lazım (${pS.length}/${em} dolu).`} <a href="#" onclick="acHazir('${or.coin}','${or.side}');return false" style="color:var(--y)">Aç</a>`);
   if(L.length)h+=`<div class="grp"><h2>🧠 Asistan</h2><span class="n">anlık yorum · tavsiye değil, karar senin</span></div><div class="card astc">${L.map(x=>`<div class="al">${x}</div>`).join("")}</div>`}
  const kr=b.karne;
  if(kr){const kc=(k,ad,ik)=>{const w=k.n?Math.round(k.kazanan/k.n*100):0;return `<div class="krn"><div class="kh">${ik} ${ad}</div><div class="kv num ${k.net>=0?"g":"r"}">${k.net>=0?"+":"−"}$${Math.abs(k.net).toFixed(2)}</div><div class="ks">${k.n} işlem · %${w} kazanan${k.n?`<br>en iyi ${money(k.en_iyi)} · en kötü ${money(k.en_kotu)}`:""}</div></div>`};
@@ -815,13 +815,14 @@ function posSatir(p,w,g){const L=p.side=="LONG",cur=live[p.coin],ch=cur&&p.entry
  return `<div class="prow">${gPu(g)}<div class="pi"><b>${esc(w?(w.name||(w.rank?"Balina #"+w.rank:w.addr.slice(0,8)+"…")):nm(p.coin))}</b>${p.is_hedge?'<span class="tag">hedge</span>':""}<small><span class="${L?"g":"r"}">${p.side}</span> · ${usd(p.usd)} · ${p.lev||"?"}x · giriş ${px(p.entry)}${ch!=null?` · <span class="${ch>=0?"g":"r"}">${ch>=0?"+":"−"}%${Math.abs(ch).toFixed(1)}</span>`:""}</small></div>
  ${p.is_hedge?"":`<button class="btn sm" onclick="event.stopPropagation();acHazir('${p.coin}','${p.side}')">Aç</button>`}</div>`}
 let wOpen=new Set();
+function elleLim(cfg,nBot){return (cfg.elle_max||3)+Math.max(0,(cfg.max_pozisyon||6)-nBot-(cfg.bot_yedek??2))}
 function acURL(coin,side,m,k,takip){return `https://github.com/${OWNER}/${REPO}/issues/new?title=${encodeURIComponent(`ac ${coin} ${side} ${m} ${k}${takip?" takip":""}`)}&body=${encodeURIComponent(takip?"Bu isteği gönderince bot bu işlemi açar, stop koyar ve şu an bu işlemde olan güvenilir balinalarla birlikte çıkar.":"Bu isteği gönderince bot bu işlemi açar ve stop koyar. Kapatmak sana kalır.")}`}
 function acHazir(coin,side){const cfg=BOT?.cfg||{},m=10,k=cfg.vip_kaldirac||5,L=side=="LONG";
- const b=(BOT?.books||{}).gercek||{},el=(b.positions||[]).filter(p=>p.mode=="elle").length,em=cfg.elle_max||3;
+ const b=(BOT?.books||{}).gercek||{},el=(b.positions||[]).filter(p=>p.mode=="elle").length,em=elleLim(cfg,(b.positions||[]).filter(p=>p.mode!="elle").length);
  document.getElementById("sheet")?.remove();
  const d=document.createElement("div");d.id="sheet";d.className="sheet";d.onclick=e=>{if(e.target==d)d.remove()};
  d.innerHTML=`<div class="sh" role="dialog" aria-label="İşlem aç"><div class="shh"><b>${esc(nm(coin))}</b> <span class="${L?"g":"r"}">${side}</span><span class="m"> · ${m}$ marjin · ${k}x · ~${m*k}$ pozisyon</span></div>
- ${el>=em?`<div class="note" style="color:var(--y);margin:0 0 10px">Senin ${em} işlem yerin dolu. Önce birini kapatman lazım, yoksa bot isteği reddeder.</div>`:`<div class="note" style="margin:0 0 10px">Stop otomatik konur. Bu işlem botun ${cfg.max_pozisyon||6} yerinden yemez, senin ${em} yerinden (${el} dolu).</div>`}
+ ${el>=em?`<div class="note" style="color:var(--y);margin:0 0 10px">Senin ${em} işlem yerin dolu. Önce birini kapatman lazım, yoksa bot isteği reddeder. Bota her zaman ${cfg.bot_yedek??2} yer bırakılıyor.</div>`:`<div class="note" style="margin:0 0 10px">Stop otomatik konur. Senin şu an ${em} yerin var (${el} dolu): kendi ${cfg.elle_max||3} yerin + botun boş yerleri.</div>`}
  <a class="opt rec" href="${acURL(coin,side,m,k,1)}" target="_blank" rel="noopener" onclick="setTimeout(()=>document.getElementById('sheet')?.remove(),50)"><b>Balinayla birlikte çık</b><span>Önerilen. Balinalar azaltınca azaltır, kapatınca kapatır; kâr büyüyünce stop girişe çekilir.</span></a>
  <a class="opt" href="${acURL(coin,side,m,k,0)}" target="_blank" rel="noopener" onclick="setTimeout(()=>document.getElementById('sheet')?.remove(),50)"><b>Kendim kapatırım</b><span>Bot sadece stop koyar, ne zaman çıkacağına sen karar verirsin.</span></a>
  <button class="btn" style="width:100%;margin-top:8px" onclick="document.getElementById('sheet').remove()">Vazgeç</button>
