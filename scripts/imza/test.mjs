@@ -12,6 +12,7 @@ const cases = {
     { asset: 5, isBuy: true, limitPx: 0.14, sz: 812, reduceOnly: true, orderType: { trigger: { isMarket: true, triggerPx: 0.1312, tpsl: "sl" } } },
     { asset: 5, isBuy: true, limitPx: 0.1, sz: 812, reduceOnly: true, orderType: { trigger: { isMarket: true, triggerPx: 0.11, tpsl: "tp" } } }], "normalTpsl"),
   hisse: H.act.order([{ asset: 110003, isBuy: true, limitPx: 181.2, sz: 0.5, reduceOnly: false, orderType: { limit: { tif: "Gtc" } } }]),
+  kimlikli: H.act.order([{ asset: 3, isBuy: true, limitPx: 2.5, sz: 10, reduceOnly: false, orderType: { limit: { tif: "Ioc" } }, cloid: "0xba1e01000000000000000000000000ab" }]),
   kaldirac: H.act.leverage(110003, 4, false),
   iptal: H.act.cancel([{ asset: 0, oid: 123456789012 }]),
 };

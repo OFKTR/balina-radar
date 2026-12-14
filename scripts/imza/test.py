@@ -27,4 +27,8 @@ ow = signing.order_request_to_order_wire({"coin": "X", "is_buy": True, "sz": 812
       "order_type": {"trigger": {"isMarket": True, "triggerPx": 0.11, "tpsl": "tp"}}}, 5)
 print("SDK order_wire:", json.dumps(ow), "| bizim:", json.dumps(o["stoplu"]["action"]["orders"][2]))
 print("SDK order_wire aynı mı:", ow == o["stoplu"]["action"]["orders"][2])
+from hyperliquid.utils.types import Cloid
+ow2 = signing.order_request_to_order_wire({"coin": "X", "is_buy": True, "sz": 10, "limit_px": 2.5, "reduce_only": False,
+      "order_type": {"limit": {"tif": "Ioc"}}, "cloid": Cloid.from_str("0xba1e01000000000000000000000000ab")}, 3)
+print("kimlikli order_wire aynı mı:", ow2 == o["kimlikli"]["action"]["orders"][0], ow2)
 print("SONUÇ:", "HEPSİ AYNI" if hata == 0 else f"{hata} FARK VAR")

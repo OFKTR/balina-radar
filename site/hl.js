@@ -33,7 +33,9 @@ export function makeHL({ Wallet, keccak256, getBytes, Signature, encode }) {
   }
 
   function orderWire(o) {
-    return { a: o.asset, b: o.isBuy, p: floatToWire(o.limitPx), s: floatToWire(o.sz), r: o.reduceOnly, t: orderTypeWire(o.orderType) };
+    const w = { a: o.asset, b: o.isBuy, p: floatToWire(o.limitPx), s: floatToWire(o.sz), r: o.reduceOnly, t: orderTypeWire(o.orderType) };
+    if (o.cloid) w.c = o.cloid;                      // 0x + 32 hex: emre iliştirilen kimlik (bot "balinayla çık" isteğini buradan okur)
+    return w;
   }
 
   function actionHash(action, nonce) {
