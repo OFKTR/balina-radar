@@ -153,14 +153,6 @@
  ],
  "ac": [
   {
-   "id": 43,
-   "t": 1797148261255,
-   "coin": "xyz:SOXL",
-   "side": "SHORT",
-   "marjin": 20.0,
-   "lev": 5
-  },
-  {
    "id": 44,
    "t": 1797158404728,
    "coin": "ETH",
@@ -417,6 +409,15 @@
    "coin": "xyz:BRENTOIL",
    "side": "SHORT",
    "marjin": 22.3,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 93,
+   "t": 1797287324737,
+   "coin": "xyz:BRENTOIL",
+   "side": "SHORT",
+   "marjin": 22.5,
    "lev": 10,
    "takip": true
   }
