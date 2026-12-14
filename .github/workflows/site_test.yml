@@ -1,7 +1,7 @@
 name: Site testi
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write
 jobs:
   t:
     runs-on: ubuntu-latest
@@ -14,7 +14,8 @@ jobs:
       - run: |
           pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null
           cd site && (python -m http.server 8000 >/dev/null 2>&1 &) && sleep 2 && python ../scripts/site_test/e2e.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ekran
-          path: site/*.png
+      - name: Ekran görüntülerini "ekran" dalına koy
+        run: |
+          mkdir /tmp/e && cp site/*.png /tmp/e/ && cd /tmp/e && git init -q -b ekran && git add . \
+          && git -c user.name=bot -c user.email=bot@x commit -qm ekran \
+          && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ekran
