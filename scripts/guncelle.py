@@ -28,9 +28,9 @@ CONFIG = {
     "WHALE_COUNT": 50,
     "MIN_PUAN": 45,                   # bu puanın altındaki balina listeye girmez (50 dolmasa bile)
     "SELECT_EVERY_SEC": 120,          # balina arama (ağır iş) en fazla bu sıklıkla; tur hızını düşürmesin
-    "COIN_RANK_COUNT": 100,           # bot için hacme göre ilk 100 coin sıralaması
+    "COIN_RANK_COUNT": 150,           # bot için hacme göre ilk 150 coin sıralaması (evren testi: 100→150 zararsız)
     "STOCK_DEXS": ["xyz"],            # hisse/emtia alt borsaları (trade[XYZ])
-    "STOCK_RANK_COUNT": 50,           # hacme göre ilk 50 hisse/emtia
+    "STOCK_RANK_COUNT": 100,          # hacme göre ilk 100 hisse/emtia (evren testi: 50→100 daha iyi)
     "COIN_COUNT": 20,
     "ALWAYS_COINS": ["BTC", "ETH", "SOL"],
     "WHALE_REFRESH_HOURS": 6,
