@@ -153,14 +153,6 @@
  ],
  "ac": [
   {
-   "id": 44,
-   "t": 1797158404728,
-   "coin": "ETH",
-   "side": "LONG",
-   "marjin": 10.0,
-   "lev": 6
-  },
-  {
    "id": 45,
    "t": 1797166670429,
    "coin": "BTC",
@@ -416,6 +408,15 @@
    "id": 93,
    "t": 1797287324737,
    "coin": "xyz:BRENTOIL",
+   "side": "SHORT",
+   "marjin": 22.5,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 94,
+   "t": 1797290124934,
+   "coin": "WLD",
    "side": "SHORT",
    "marjin": 22.5,
    "lev": 10,
