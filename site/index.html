@@ -382,6 +382,19 @@ button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
 
 .toast{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:80;max-width:520px;margin:auto;padding:13px 15px;border-radius:14px;font-size:13.5px;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.5);cursor:pointer}
 .toast.ok{background:#0f2a1f;border:1px solid rgba(46,189,133,.5)}.toast.no{background:#2a1015;border:1px solid rgba(246,70,93,.5)}
+
+.plan{border-radius:16px;padding:14px;margin:4px 0 6px;background:var(--bg2);border:1px solid var(--line2)}
+.plan.yesil{border-color:rgba(46,189,133,.55)}.plan.sari{border-color:rgba(240,185,11,.5)}.plan.kirmizi{border-color:rgba(246,70,93,.55)}
+.pk{font-size:16px}.pk span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
+.pn{font-size:12.5px;line-height:1.55;margin:10px 0;color:var(--txt)}
+.ld{border-left:2px solid var(--line2);margin:6px 0 10px 6px;padding-left:10px;display:grid;gap:6px}
+.lr{display:grid;grid-template-columns:1fr auto 58px;gap:8px;font-size:12.5px;align-items:center}
+.lr span{color:var(--mut)}.lr i{font-style:normal;text-align:right;font-weight:650}
+.lr.g i{color:var(--g)}.lr.r i,.lr.r b{color:var(--r)}.lr.t b{color:var(--txt)}.lr.t span{color:var(--txt);font-weight:650}
+.pc{font-size:12.5px;line-height:1.6;color:var(--mut)}.pc b{color:var(--txt)}
+.kr{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--card2);font-weight:650;white-space:nowrap}
+.kr.yesil{color:var(--g)}.kr.sari{color:var(--y)}.kr.kirmizi{color:var(--r)}
+.nym{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -697,7 +710,7 @@ function posCard(p){
  <div class="track"><div class="ln"></div><div class="mk" style="left:${pos(p.stop)}%" title="stop"></div><div class="mk" style="left:${pos(p.entry)}%;background:var(--txt)" title="giriş"></div><div class="now ${p.upnl>=0?"g":"r"}" style="left:${pos(now)}%;background:currentColor"></div></div>
  <div class="trl"><span>Stop <b>${px(p.stop)}</b></span><span>Giriş <b>${px(p.entry)}</b></span><span>Şimdi <b>${px(now)}</b></span></div>
  <div class="ent">Stopa uzaklık <b>%${kalan.toFixed(1)}</b> · marjin <b>$${mg.toFixed(2)}</b>${t.inanc&&t.inanc!=1?` · balina hesabının <b>%${Math.round((t.inanc_oran||0)*100)}</b>'ini koydu → <b>${t.inanc}x</b> büyüklük`:""}${p.cohort_ratio!=null?` · balina pozisyonunun <b>%${Math.round(p.cohort_ratio*100)}</b>'i duruyor`:""}${p.realized?` · alınan <b class="${p.realized>=0?"g":"r"}">${money(p.realized)}</b>`:""}</div>
- ${p.asistan?`<div class="ast ${p.asistan.durum}"><div class="ad">${esc(p.asistan.ad)}</div><div class="tv">${esc(p.asistan.tavsiye)}</div>${taUyum(p.coin,p.side)!=null?`<div class="tv" style="margin-top:6px">${taRozet(p.coin,p.side)} ${taYorum(p.coin,p.side)}</div>`:(taGetir(p.coin),"")}</div>`:""}
+ ${p.asistan?`<div class="ast ${p.asistan.durum}"><div class="ad">${esc(p.asistan.ad)}</div><div class="tv">${esc(p.asistan.tavsiye)}</div>${taUyum(p.coin,p.side)!=null?`<div class="tv" style="margin-top:6px">${taRozet(p.coin,p.side)} ${taYorum(p.coin,p.side)}</div>`:(taGetir(p.coin),"")}<div class="nym">${neYapmali(p)}</div></div>`:""}
  <div class="acts">${typeof anlikHazir=="function"&&anlikHazir()?`<button class="btn kill" onclick="anlikKapat('${p.coin}')">✕ Kapat</button>`:`<a class="btn kill" href="${kapatURL(p.coin)}" target="_blank" rel="noopener">✕ Kapat</a>`}<a class="btn" href="${hlURL(p.coin)}" target="_blank" rel="noopener">Hyperliquid'de aç ↗</a></div></div>`}
 
 
@@ -897,7 +910,8 @@ function shCiz(){const v=shV;if(!v)return;const cfg=BOT?.cfg||{},b=(BOT?.books||
  const ch=(arr,cur,f,fmt)=>arr.map(x=>`<button class="chip ${Math.abs(x-cur)<.01?"on":""}" onclick="${f}(${x})">${fmt(x)}</button>`).join("");
  d.innerHTML=`<div class="sh" role="dialog" aria-label="İşlem aç"><div class="shh"><b>${esc(nm(v.coin))}</b> <span class="${L?"g":"r"}">${v.side}</span></div>
  ${el>=em?`<div class="note" style="color:var(--y);margin:0 0 10px">Senin ${em} işlem yerin dolu. Önce birini kapatman lazım, yoksa bot isteği reddeder.</div>`:""}
- ${taKart(v.coin,v.side)}
+ ${planKart(v.coin,v.side,v.m,v.k)}
+ <details class="fold" style="margin:8px 0"><summary>📊 Göstergeler <span>trend, MACD, RSI</span></summary><div class="in">${taKart(v.coin,v.side)}</div></details>
  <div class="shl">Kaç dolar koyalım? <span class="m">bakiye $${eq.toFixed(2)}</span></div>
  <div class="shr"><input type="number" inputmode="decimal" min="5" max="${mx}" step="0.5" value="${v.m}" onchange="shV.m=Math.max(5,Math.min(${mx},+this.value||5));shCiz()" aria-label="Marjin dolar">
  ${ch([v.oto,Math.round(eq*.05*10)/10,Math.round(eq*.2*10)/10].filter((x,i,a)=>x>=5&&a.indexOf(x)==i),v.m,"shM",x=>x==v.oto?`$${x} · botun koyduğu`:`$${x} · %${Math.round(x/eq*100)}`)}</div>
@@ -921,10 +935,58 @@ function rsiA(xs,n=14){let ag=0,al=0;const o=xs.map(()=>null);for(let i=1;i<xs.l
 async function taGetir(c){if(TAq.has(c)||(TA[c]&&Date.now()-TA[c].t<6e5))return;TAq.add(c);
  try{const now=Date.now(),r=await fetch(HL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:c,interval:"1h",startTime:now-34*864e5,endTime:now}})});
   const cs=(await r.json()).filter(x=>x.t+36e5<=now);const cl=cs.map(x=>+x.c);if(cl.length<250){TA[c]={t:now,yok:1};return}
+  const hh=cs.map(x=>+x.h),ll=cs.map(x=>+x.l),son=cl[cl.length-1],tep=[],dip=[],W=6;
+  for(let j=Math.max(W,cs.length-480);j<cs.length-W;j++){const a=hh.slice(j-W,j+W+1),b=ll.slice(j-W,j+W+1);if(hh[j]==Math.max(...a))tep.push(hh[j]);if(ll[j]==Math.min(...b))dip.push(ll[j])}
+  const birles=xs=>xs.sort((a,b)=>a-b).reduce((o,v)=>{if(o.length&&Math.abs(v/o[o.length-1]-1)<.006)o[o.length-1]=(o[o.length-1]+v)/2;else o.push(v);return o},[]);
+  const sev=birles([...tep,...dip]),dir=sev.filter(v=>v>son*1.002).slice(0,3),dest=sev.filter(v=>v<son*.998).reverse().slice(0,3);
   const i=cl.length-1,h4=cl.filter((_,k)=>(i-k)%4==0),m12=emaA(h4,12),m26=emaA(h4,26),mac=m12.map((v,k)=>v-m26[k]),sg=emaA(mac,9),hist=mac[mac.length-1]-sg[sg.length-1];
   const e50=emaA(cl,50)[i],e200=emaA(cl,200)[i],r1=rsiA(cl)[i],r4=rsiA(h4)[h4.length-1],m24=cl[i]/cl[i-24]-1,w=cl.slice(-480),hi=Math.max(...w),lo=Math.min(...w);
-  TA[c]={t:now,px:cl[i],macd:hist>0?1:-1,trend:e50>e200?1:-1,mom:m24>0?1:-1,m24,r1,r4,hi,lo}}
+  TA[c]={t:now,px:cl[i],macd:hist>0?1:-1,trend:e50>e200?1:-1,mom:m24>0?1:-1,m24,r1,r4,hi,lo,dir,dest}}
  catch(e){TA[c]={t:Date.now(),yok:1}}finally{TAq.delete(c);soonRender()}}
+
+/* ================= İŞLEM PLANI: nerede gir, stop nerede, ne zaman çık =================
+   Kurallar testlerden: trend uyumu (MACD/trend/24s), fiyat balinaların girişinden kaçmamış olmalı, ters yönde
+   daha büyük balina olmamalı; çıkış = balinalar çıkınca + kâr stop mesafesinin 1.5 katına gelince stop girişe. */
+function plan(coin,side,m,k){
+ const cfg=BOT?.cfg||{},eq=(BOT?.books||{}).gercek?.equity||LA?.eq||100,L=side=="LONG",s=L?1:-1;
+ const x=TA[coin],u=taUyum(coin,side),p=live[coin]||x?.px;if(!p)return null;
+ const cls=isS(coin)?"hisse":"kripto",o=typeof oneriler=="function"&&D?oneriler(cls).find(q=>q.coin==coin&&q.side==side):null;
+ let ters=0,ayni=0;for(const w of D?.whales||[])for(const q of w.pos||[])if(q.coin==coin&&!q.is_hedge)(q.side==side?ayni+=q.usd:ters+=q.usd);
+ const d=Math.min(.75/k,(cfg.islem_max_kayip_yuzde||6)/100*eq/(m*k)),stop=p*(1-s*d),koru=p*(1+s*1.5*d),not=m*k;
+ const hedefler=(L?x?.dir:x?.dest)||[],destek=((L?x?.dest:x?.dir)||[])[0],hedef=hedefler.find(v=>Math.abs(v/p-1)>d*.5)||hedefler[0];
+ const neden=[];let k_="sari";
+ if(u!=null)neden.push(u>=2?`✅ Trend aynı yönde (${u}/3)`:u==1?`〰️ Trend karışık (1/3)`:`❌ Trend ters yönde (0/3): testlerde bu işlemler ortalamada kazandırmadı`);
+ if(o){neden.push(o.kacti>3?`❌ Fiyat balinaların girişinden %${o.kacti.toFixed(1)} kaçmış, geç kalınmış`:`✅ Fiyat balinaların girişine yakın (${Math.abs(o.kacti)<.05?"aynı yerde":(o.kacti>0?"%"+o.kacti.toFixed(1)+" kaçmış":"%"+(-o.kacti).toFixed(1)+" daha ucuz")})`);
+  neden.push(`✅ ${o.who.length} güvenilir balina aynı yönde (${usd(o.usd)})`)}
+ else neden.push(ayni?`〰️ Aynı yönde balina var (${usd(ayni)}) ama güvenilir 10'dan değil`:`〰️ Takip ettiğimiz hiçbir balina bu yönde değil`);
+ if(ters>Math.max(ayni,1e5))neden.push(`❌ Ters yönde daha büyük balina var (${usd(ters)})`);
+ if(u===0||ters>Math.max(ayni,1e5)||(o&&o.kacti>3))k_="kirmizi";
+ else if(u>=2&&o&&o.kacti<=3)k_="yesil";
+ return {p,L,s,d,stop,koru,hedef,destek,not,kayip:not*d,koruKaz:not*d*1.5,hedefKaz:hedef?not*Math.abs(hedef/p-1):null,karar:k_,neden,u,o}}
+function planKart(coin,side,m,k){
+ const P=plan(coin,side,m,k);if(!P){taGetir(coin);return `<div class="tak m">Plan hazırlanıyor…</div>`}
+ const K={yesil:["🟢","Girebilirsin","Balinalar ve trend aynı yönde, fiyat kaçmamış."],sari:["🟡","Küçük gir ya da bekle","Her şey aynı yönü göstermiyor; girersen küçük tutar seç."],kirmizi:["🔴","Girme","Şartlar aleyhine; beklemek daha iyi."]}[P.karar];
+ const sat=[[P.hedef,"🎯 İlk "+(P.L?"direnç":"destek"),P.hedefKaz!=null?"+$"+P.hedefKaz.toFixed(2):"","g"],[P.koru,"🛡 Kâr koruma: stop girişe","+$"+P.koruKaz.toFixed(2),"g"],[P.p,"▶ Giriş (şimdi)","","t"],
+  [P.destek,"🧱 Yakın "+(P.L?"destek":"direnç"),"","m"],[P.stop,"⛔ Stop","−$"+P.kayip.toFixed(2),"r"]].filter(r=>r[0]).sort((a,b)=>b[0]-a[0]);
+ return `<div class="plan ${P.karar}"><div class="pk">${K[0]} <b>${K[1]}</b><span>${K[2]}</span></div>
+ <div class="pn">${P.neden.map(n=>`<div>${n}</div>`).join("")}</div>
+ <div class="ld">${sat.map(([v,a,z,c])=>`<div class="lr ${c}"><span>${a}</span><b class="num">${px(v)}</b><i>${z}</i></div>`).join("")}</div>
+ <div class="pc"><b>Ne zaman çıkmalı?</b><br>1) Balinalar pozisyonu kapatınca (“Balinayla birlikte çık” seçersen otomatik).<br>
+ 2) Fiyat ${px(P.koru)} seviyesine gelince stop girişe çekilir, artık zarar etmezsin.<br>3) Fiyat ${px(P.stop)} seviyesine gelirse stop çalışır, en fazla $${P.kayip.toFixed(2)} kaybedersin.
+ ${P.hedef?`<br>4) ${px(P.hedef)} ${P.L?"direnç":"destek"}: fiyat burada takılabilir; balinalar satarsa bot da çıkar.`:""}</div></div>`}
+function kararRozet(coin,side){const P=plan(coin,side,10,BOT?.cfg?.vip_kaldirac||4);if(!P||P.u==null){taGetir(coin);return ""}
+ return `<span class="kr ${P.karar}">${{yesil:"🟢 Gir",sari:"🟡 Bekle",kirmizi:"🔴 Girme"}[P.karar]}</span>`}
+function neYapmali(p){
+ const a=p.asistan||{},u=taUyum(p.coin,p.side),cur=live[p.coin]||p.px||p.entry,s=p.side=="LONG"?1:-1,kar=(cur-p.entry)*s>0;
+ const R=p.stop&&p.entry?((cur-p.entry)*s)/Math.abs(p.entry-p.stop):0,elle=p.mode=="elle",korundu=p.stop&&(p.stop-p.entry)*s>=0;
+ const x=TA[p.coin],hd=(s>0?x?.dir:x?.dest)||[],yakinH=hd.find(v=>Math.abs(v/cur-1)<.01);
+ if(!elle)return `🤖 Botun işlemi: bir şey yapmana gerek yok, balinalar çıkınca bot da çıkar.`;
+ if(a.durum=="ters"||a.durum=="cikti")return `👉 <b>Çıkmayı düşün:</b> ${a.durum=="ters"?"balinalar ters yönde":"balinalar çıktı"}${kar?", kârdayken almak mantıklı.":"."}`;
+ if(R>=1.5&&!korundu)return `👉 <b>Stopu girişe çek</b> (${px(p.entry)}): kâr stop mesafesinin ${R.toFixed(1)} katı, artık zarar etmeyecek hâle getir.${typeof anlikHazir=="function"&&anlikHazir()?` <a href="#" onclick="anlikStop('${p.coin}',${p.entry*(1+s*.003)});return false" style="color:var(--y)">Şimdi çek</a>`:""}`;
+ if(u===0&&!kar)return `👉 <b>Dikkat:</b> trend tamamen tersine döndü (0/3) ve zarardasın; zarar büyümeden çıkmayı düşünebilirsin.`;
+ if(yakinH&&kar)return `👉 <b>${px(yakinH)} ${s>0?"direncine":"desteğine"} geldi:</b> fiyat burada takılabilir. Balinalar hâlâ içerideyse bekle, satmaya başlarlarsa çık.`;
+ if(korundu)return `👉 <b>Bekle:</b> stop girişte, bu işlem artık zarar etmez. Balinalar çıkana kadar taşı.`;
+ return `👉 <b>Bekle:</b> plan devam ediyor. Stop ${px(p.stop)} seviyesinde; kâr stop mesafesinin 1.5 katına gelince stopu girişe çek.`}
 function taUyum(c,side){const x=TA[c];if(!x||x.yok)return null;const s=side=="LONG"?1:-1;return (x.macd==s)+(x.trend==s)+(x.mom==s)}
 function taRozet(c,side){const u=taUyum(c,side);if(u==null){taGetir(c);return ""}
  return `<span class="tar u${u}" title="MACD, trend ve 24 saatlik hareketten kaçı bu yönde">${u>=2?"📈":u==1?"〰️":"⚠️"} trend ${u}/3</span>`}
@@ -943,7 +1005,7 @@ function taKart(c,side){const x=TA[c];if(!x){taGetir(c);return `<div class="tak 
  ${side?`<div class="tay">${taRozet(c,side)} ${taYorum(c,side)}</div>`:""}</div>`}
 function oneriKart(o,i){const L=o.side=="LONG";
  return `<div class="sigl" style="grid-template-columns:30px 1fr auto"><span class="pu" style="width:30px;height:30px;font-size:13px;border-radius:9px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);font-family:var(--disp);font-weight:780;color:${o.sc>=70?"var(--g)":o.sc>=50?"var(--y)":"var(--mut)"}">${o.sc}</span>
- <span><b>${esc(nm(o.coin))}</b> <span class="${L?"g":"r"}">${o.side}</span> <span class="m">· ${o.who.length} güvenilir balina · ${usd(o.usd)}</span> ${taRozet(o.coin,o.side)}<br><span class="m" style="font-size:12px">balinaların girişi ${px(o.ent)} · şimdi ${px(o.px)} · ${Math.abs(o.kacti)<.05?"fiyat aynı yerde":o.kacti>0?"%"+o.kacti.toFixed(1)+" lehine gitmiş":"%"+(-o.kacti).toFixed(1)+" aleyhine"}${o.ters>0?` · tersinde ${usd(o.ters)}`:""}</span>
+ <span><b>${esc(nm(o.coin))}</b> <span class="${L?"g":"r"}">${o.side}</span> <span class="m">· ${o.who.length} güvenilir balina · ${usd(o.usd)}</span> ${kararRozet(o.coin,o.side)} ${taRozet(o.coin,o.side)}<br><span class="m" style="font-size:12px">balinaların girişi ${px(o.ent)} · şimdi ${px(o.px)} · ${Math.abs(o.kacti)<.05?"fiyat aynı yerde":o.kacti>0?"%"+o.kacti.toFixed(1)+" lehine gitmiş":"%"+(-o.kacti).toFixed(1)+" aleyhine"}${o.ters>0?` · tersinde ${usd(o.ters)}`:""}</span>
  ${o.ok?"":`<br><span class="m" style="font-size:12px;color:var(--y)">${o.kacti>3?"fiyat çok kaçmış, geç kalınmış olabilir":"başka balinalar ters yönde daha büyük"}</span>`}</span>
  <button class="btn" style="flex:0 0 auto;padding:7px 12px" onclick="acHazir('${o.coin}','${o.side}')">Aç</button></div>`}
 function oneriBolum(cls){if(!BOT?.vip)return "";const r=oneriler(cls).slice(0,10);

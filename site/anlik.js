@@ -105,6 +105,23 @@ async function anlikKapat(coin, oran = 1, sor = true) {
     canliHesap(); return true;
   } catch (e) { bildir(false, "Kapatılamadı: " + esc(e.message)); return false }
 }
+/* ---------- stopu taşı (ör. girişe çek): eski stopu iptal et, yenisini koy. Bot yeni stopu kendisi görür. */
+async function anlikStop(coin, yeni) {
+  const p = LA?.pos?.[coin]; if (!p) { bildir(false, "Pozisyon bulunamadı."); return }
+  const L = p.szi > 0, cur = live[coin] || p.entry;
+  if ((L && yeni >= cur) || (!L && yeni <= cur)) { bildir(false, "Yeni stop şu anki fiyatın " + (L ? "altında" : "üstünde") + " olmalı."); return }
+  if (!confirm(`${nm(coin)} stopu ${px(yeni)} fiyatına taşınsın mı?`)) return;
+  try {
+    const [H, P] = await Promise.all([hlKutu(), piyasaGetir()]), x = P.by[coin], key = anahtar();
+    const oo = await hlPost(x.dex ? { type: "frontendOpenOrders", user: adres(), dex: x.dex } : { type: "frontendOpenOrders", user: adres() });
+    const eski = (oo || []).filter(o => o.coin == coin && o.isTrigger && o.reduceOnly && /stop/i.test(o.orderType || ""));
+    const sz = Math.abs(p.szi), tp = H.roundPx(yeni, x.sz);
+    const c = cevap(await H.send(key, H.act.order([{ asset: x.asset, isBuy: !L, limitPx: H.roundPx(yeni * (L ? 0.92 : 1.08), x.sz), sz, reduceOnly: true, orderType: { trigger: { isMarket: true, triggerPx: tp, tpsl: "sl" } } }])));
+    if (!c.ok) { bildir(false, "Yeni stop konamadı: " + c.t); return }
+    if (eski.length) await H.send(key, H.act.cancel(eski.map(o => ({ asset: x.asset, oid: o.oid }))));
+    bildir(true, `🛡 ${esc(nm(coin))} stopu ${px(tp)} fiyatına taşındı.`);
+  } catch (e) { bildir(false, "Stop taşınamadı: " + esc(e.message)) }
+}
 async function anlikHepsi() {
   const cs = Object.keys(LA?.pos || {}); if (!cs.length) { bildir(false, "Açık pozisyon yok."); return }
   if (!confirm(`Bütün açık işlemler (${cs.length} tane: ${cs.map(nm).join(", ")}) şimdi kapatılsın mı?`)) return;
