@@ -23,7 +23,7 @@ async def main():
         await pg.evaluate("acHazir(oneriler('kripto')[0]?.coin||'BTC',oneriler('kripto')[0]?.side||'LONG')"); await pg.wait_for_timeout(800)
         print("Aç ekranı notu:", await pg.evaluate("document.querySelector('#sheet .note:last-of-type')?.innerText?.slice(0,90)"))
         await pg.screenshot(path="ac.png")
-        await pg.evaluate("TA={};taGetir('BTC');taGetir('xyz:NVDA')"); await pg.wait_for_timeout(5000)
+        await pg.evaluate("for(const k in TA)delete TA[k];taGetir('BTC');taGetir('xyz:NVDA')"); await pg.wait_for_timeout(5000)
         print("BTC fiyat/direnç/destek:", await pg.evaluate("[TA.BTC?.px, TA.BTC?.dir, TA.BTC?.dest, taUyum('BTC','LONG')]"))
         print("NVDA fiyat/direnç/destek:", await pg.evaluate("[TA['xyz:NVDA']?.px, TA['xyz:NVDA']?.dir, TA['xyz:NVDA']?.dest]"))
         print("BTC LONG planı:", await pg.evaluate("(()=>{live.BTC=live.BTC||TA.BTC.px;const P=plan('BTC','LONG',11,4);return P&&{karar:P.karar,giris:P.p,stop:P.stop,koru:P.koru,hedef:P.hedef,destek:P.destek,neden:P.neden}})()"))
