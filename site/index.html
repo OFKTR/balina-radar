@@ -1003,6 +1003,7 @@ function rHelp(){return `<div class="card help">
 <h3>⚠️ Unutma</h3>Veri her dakika yenilenir. Balinalar da yanılır ve başka borsalarda göremediğimiz pozisyonları olabilir. Araştırmalar, kârlı bir hesabı kopyalayanların çoğunun aynı kârı elde edemediğini gösteriyor, çünkü sen onların girişini geç ve daha kötü fiyattan yakalıyorsun. Bu site yatırım tavsiyesi değildir. Kaldıraçlı işlemde paranın tamamını kaybedebilirsin.</div>`}
 
 function render(anim){
+ if(tab=="borsa"&&typeof borsaCiz=="function"){rBorsa();borsaCiz();return}
  if(!D)return;
  const age=Date.now()-D.updated;
  $("#live").innerHTML=D.updated?`<span class="pulse ${age>5*60e3?"old":""}"></span>${wsOK?"canlı · ":""}${ago(D.updated)}`:"veri yok";
@@ -1011,7 +1012,6 @@ function render(anim){
  if(D.updated&&age>15*60e3&&tab!="help")h+=`<div class="err">⏳ Veri ${ago(D.updated)} güncellendi. Normalde her dakika yenilenir, birazdan gelmesi lazım.</div>`;
  if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
- if(tab=="borsa"&&D?.coins?.length){rBorsa();borsaCiz();return}
  else h+=({sig:()=>rMarket("kripto"),bot:rBot2,coin:()=>rMarket("kripto"),stock:()=>rMarket("hisse"),hedge:rHedge,news:rNews,whale:rWhales3,help:rHelp}[tab]||rBot2)();
  const m=$("#main");if(m.dataset.bx){delete m.dataset.bx;if(typeof CH!="undefined"&&CH){try{CH.remove()}catch(e){}CH=null;CHS=null}}
  const acik=new Set([...m.querySelectorAll("details[open] summary")].map(x=>x.firstChild?.textContent));
@@ -1027,7 +1027,7 @@ async function loadBot(){for(const u of [SRC[0].replace("data.json","bot.json"),
 async function load(){loadBot();
  for(const u of SRC){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();
   if(!D||(j.updated||0)>=(D.updated||0))D=j;render();return}catch(e){}}
- if(!D)$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}
+ if(!D&&tab!="borsa")$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}
 async function livePrices(){try{const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids"}'});const j=await r.json();for(const k in j)live[k]=+j[k];
  try{const r2=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids","dex":"xyz"}'});const j2=await r2.json();for(const k in j2)live[k]=+j2[k]}catch(e){}if(tab=="coin"||tab=="bot"||tab=="stock")render()}catch(e){}}
 tabs();load().then(livePrices);wsBaslat();canliHesap();

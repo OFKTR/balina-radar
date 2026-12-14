@@ -384,7 +384,30 @@ class Real:
             return None
 
     def stop_hit(self, coin, pos, px):
-        return self.exchange_size(coin) <= 0                         # borsadaki stop çalışmış
+        return self.exchange_size(coin) <= 0                         # borsadaki stop çalışmış (ya da panelden kapatıldı)
+
+    def acik_emirler(self):
+        try:
+            out = []
+            for dx in self.dexs:
+                out += self.info.frontend_open_orders(self.addr, dx)
+            return out
+        except Exception:
+            return None
+
+    def kapanis(self, coin, since):
+        """Bu coinde since'ten beri kapanış dolumları: (ortalama fiyat, adet, net kâr/zarar)."""
+        try:
+            fs = [f for f in self.info.user_fills_by_time(self.addr, int(since)) if f["coin"] == coin and "Close" in f.get("dir", "")]
+        except Exception as e:
+            print("dolumlar okunamadı", e)
+            return None
+        if not fs:
+            return None
+        sz = sum(float(f["sz"]) for f in fs)
+        pxs = sum(float(f["px"]) * float(f["sz"]) for f in fs) / sz
+        pnl = sum(float(f["closedPnl"]) - float(f["fee"]) for f in fs)
+        return pxs, sz, pnl, max(int(f["time"]) for f in fs)
 
 
 # ============================================================ defter işlemleri
@@ -411,6 +434,7 @@ def close_part(book, be, coin, frac_of_now, px, reason, at_px=None):
     fill, pnl = be.reduce(coin, pos, sz, px, at_px)
     pos["realized"] = pos.get("realized", 0) + pnl
     pos["sz"] -= sz
+    pos["son_dolum"] = now_ms()                                       # bu kapanış dolumları sayıldı
     pos["exits"].append({"t": now_ms(), "px": fill, "sz": sz, "pnl": round(pnl, 4), "reason": reason})
     if full or pos["sz"] * px < 1:
         if hasattr(be, "cancel"):
@@ -499,21 +523,27 @@ def manage(book, be, coins, mids, whale_pos, cfg):
                 close_part(book, be, coin, 1.0, px, "stop", at_px=pos["stop"])
             else:
                 res = (pos["stop"] - pos["entry"]) * pos["sz"] * s - pos["sz"] * pos["stop"] * FEE
-                pos["exits"].append({"t": now_ms(), "px": pos["stop"], "sz": pos["sz"], "pnl": round(res, 4),
-                                     "reason": "borsadaki stop"})
+                cik_px, neden_ = pos["stop"], "borsadaki stop"
+                kp = be.kapanis(coin, pos.get("son_dolum", pos["t"]) + 1) if hasattr(be, "kapanis") else None
+                if kp:
+                    cik_px, _, res, _ = kp
+                    if abs(cik_px / pos["stop"] - 1) > 0.006:
+                        neden_ = "borsada kapatıldı (panelden ya da kâr al emri)"
+                pos["exits"].append({"t": now_ms(), "px": cik_px, "sz": pos["sz"], "pnl": round(res, 4),
+                                     "reason": neden_})
                 pos["realized"] = pos.get("realized", 0) + res - pos.get("giris_ucret", 0)
                 pos["sz"] = 0
                 book["history"].insert(0, {"coin": coin, "side": pos["side"], "lev": pos["lev"],
                                            "entry": pos["entry"], "t_open": pos["t"], "t_close": now_ms(),
-                                           "exit_px": pos["stop"], "pnl": round(pos["realized"], 2),
+                                           "exit_px": cik_px, "pnl": round(pos["realized"], 2),
                                            "margin": pos["margin"],
                                            "pct": round(pos["realized"] / pos["margin"] * 100, 1),
-                                           "reason": "borsadaki stop", "score": pos.get("score"),
+                                           "reason": neden_, "score": pos.get("score"),
                                            "exits": pos["exits"], "mode": pos.get("mode"),
                                            "kim": "sen" if pos.get("mode") == "elle" else "bot", "takip": bool(pos.get("takip"))})
                 vip_record(book, pos, pos["realized"], coin)
                 del book["positions"][coin]
-                log(book, f"{coin} borsadaki stop ile kapandı (~{pos['realized']:+.2f}$)")
+                log(book, f"{coin} {neden_} ile kapandı ({pos['realized']:+.2f}$)")
             continue
         pos["best"] = max(pos["best"], px) if s > 0 else min(pos["best"], px)
         c = coins.get(coin)
@@ -917,6 +947,55 @@ def fren_kontrol(book, cfg):
             .format(n=len(hs), t=book["fren_bilgi"]["toplam"], k=cfg["fren_kaldirac"] if book["fren"] else cfg["vip_kaldirac"]))
 
 
+def sahiplen(book, be, oo, cfg):
+    """Borsada olup defterde olmayan pozisyonlar (panelden açılan) → 'senin işlemin' olarak deftere al.
+    Defterdeki pozisyon borsada küçüldüyse (panelden kısmen kapatıldı) → gerçek dolumlarla işle."""
+    try:
+        aps = be._st(fresh=True).get("assetPositions", [])
+    except Exception:
+        return
+    for ap in aps:
+        p = ap["position"]
+        c, szi = p["coin"], float(p["szi"])
+        if not szi:
+            continue
+        pos = book["positions"].get(c)
+        if pos:
+            ex = abs(szi)
+            if 0 < ex < pos["sz"] * 0.98:
+                kp = be.kapanis(c, pos.get("son_dolum", pos["t"]) + 1)
+                pnl = kp[2] if kp else (float(p.get("entryPx") or pos["entry"]) - pos["entry"]) * 0
+                pos["exits"].append({"t": now_ms(), "px": kp[0] if kp else None, "sz": round(pos["sz"] - ex, 8),
+                                     "pnl": round(pnl, 4), "reason": "borsada kısmen kapatıldı"})
+                pos["realized"] = pos.get("realized", 0) + pnl
+                if kp:
+                    pos["son_dolum"] = kp[3]
+                pos["sz"] = ex
+                pos["margin"] = round(float(p.get("marginUsed") or pos["margin"]), 2)
+                log(book, f"{c} borsada kısmen kapatıldı ({pnl:+.2f}$), kalan {ex}")
+            continue
+        if c not in be.meta:
+            continue
+        side = "LONG" if szi > 0 else "SHORT"
+        s = sgn(side)
+        ent = float(p["entryPx"])
+        lev = int((p.get("leverage") or {}).get("value") or 1)
+        sl = [o for o in oo if o["coin"] == c and o.get("isTrigger") and o.get("reduceOnly") and "stop" in (o.get("orderType") or "").lower()]
+        if sl:
+            stop, sl_oid = float(sl[0]["triggerPx"]), sl[0]["oid"]
+        else:
+            stop, sl_oid = ent * (1 - s * 0.85 / max(1, lev)), None     # stop yoksa tasfiyeden hemen önce koruma stopu
+        sz = abs(szi)
+        book["positions"][c] = {
+            "coin": c, "side": side, "entry": ent, "sz": sz, "sz0": sz, "lev": lev,
+            "margin": round(float(p.get("marginUsed") or sz * ent / max(1, lev)), 2), "d": abs(ent - stop) / ent, "stop": stop,
+            "sl_oid": sl_oid, "t": now_ms(), "best": ent, "tp_done": 0, "realized": 0.0, "exits": [], "score": None,
+            "cohort": [], "cohort_peak": 0, "follow_only": True, "takip": False, "giris_ucret": round(sz * ent * FEE, 4),
+            "mode": "elle", "kaynak": "panel", "trigger": {"mode": "elle", "kaynak": "panel"}}
+        log(book, f"[elle] {c} {side} AÇILDI {lev}x · {book['positions'][c]['margin']}$ · giriş {ent:.6g} · stop {stop:.6g} · "
+                  f"panelden açıldı{'' if sl else ' (stop yoktu, tasfiyeden önce koruma stopu konacak)'}")
+
+
 def elle_limit(book, cfg):
     """Senin işlem yerin: kendi elle_max yerin + botun boş duran yerleri (bota her zaman bot_yedek yer kalır)."""
     return cfg.get("elle_max", 5)
@@ -1034,11 +1113,19 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     day_block = day_loss >= cfg["gunluk_max_kayip_yuzde"]
 
     # stop emirleri borsada duruyor mu (gerçek hesap güvenlik kontrolü)
-    if name == "gercek" and book["positions"]:
-        oids = be.open_trigger_oids()
-        if oids is not None:
+    if name == "gercek":
+        oo = be.acik_emirler()
+        if oo is not None:
+            sahiplen(book, be, oo, cfg)
+            oids = {o["oid"] for o in oo}
             for coin, pos in book["positions"].items():
                 if pos.get("sl_oid") not in oids:
+                    sl = [o for o in oo if o["coin"] == coin and o.get("isTrigger") and o.get("reduceOnly")
+                          and "stop" in (o.get("orderType") or "").lower()]
+                    if sl:                                            # stop borsada (panelden) değiştirilmiş: onu kullan
+                        pos["sl_oid"], pos["stop"] = sl[0]["oid"], float(sl[0]["triggerPx"])
+                        log(book, f"{coin} stopu borsada değiştirilmiş, yeni stop {pos['stop']:.6g}")
+                        continue
                     try:
                         pos["sl_oid"] = be.set_stop(coin, pos, pos["stop"])
                         log(book, f"{coin} stop emri yeniden kondu")
@@ -1293,7 +1380,9 @@ def tg_islemler(st, book):
             continue
         lev, m = p.get("lev"), p.get("margin") or 0
         tr = p.get("trigger") or {}
-        if p.get("mode") == "elle":
+        if p.get("kaynak") == "panel":
+            neden = "sitedeki borsa panelinden açtın"
+        elif p.get("mode") == "elle":
             neden = "senin isteğin"
         elif isinstance(tr, dict) and tr.get("usd"):
             wn = tr.get("whales"); wn = len(wn) if isinstance(wn, list) else wn

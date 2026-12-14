@@ -160,7 +160,7 @@ function formHTML(x) {
   <div class="bxsum"><div><span>Pozisyon</span><b>~$${h.not.toFixed(0)}</b></div><div><span>Giriş</span><b class="num">${px(h.giris)}</b></div>
   <div><span>Stop</span><b class="num r">${h.sl ? px(h.sl) : "yok"}</b></div><div><span>Kâr al</span><b class="num g">${h.tp ? px(h.tp) : "yok"}</b></div>
   <div><span>Tasfiye ~</span><b class="num" style="color:#f08a24">${px(h.liq)}</b></div><div><span>Stop olursa</span><b class="r">−$${h.kayip.toFixed(2)}</b></div></div>
-  ${!BX.sl ? `<div class="note" style="color:var(--y);margin:6px 0 0">Stop yok: fiyat ters giderse tasfiyeye kadar kaybedebilirsin (en fazla $${h.m.toFixed(2)}).</div>` : ""}
+  ${!BX.sl ? `<div class="note" style="color:var(--y);margin:6px 0 0">Stop yok: bot tasfiyeden hemen önceye bir koruma stopu koyar. Fiyat ters giderse marjinin neredeyse tamamını ($${h.m.toFixed(2)}) kaybedebilirsin.</div>` : ""}
   ${h.not < 10 ? `<div class="note" style="color:var(--y);margin:6px 0 0">Borsa en az 10$'lık pozisyon kabul ediyor, tutarı ya da kaldıracı artır.</div>` : ""}
   <button class="bxgo ${h.L ? "l" : "s"}" ${h.not < 10 ? "disabled" : ""} onclick="${key && adres() ? "emirOnay()" : "anahtarAc()"}">${key && adres() ? `${h.L ? "Long aç" : "Short aç"} · ${h.k}x` : "İşlem yapmak için anahtarı ekle"}</button>`;
 }
