@@ -22,7 +22,8 @@ def size_at(e, t):
     return v
 
 
-P = {"stop_k": 1.0, "exit_frac": 0.25, "max_hold_h": 0, "add": 0, "be": 0, "trail": 0}   # tarama parametreleri
+P = {"stop_k": 1.0, "exit_frac": 0.25, "max_hold_h": 0, "add": 0, "be": 0, "trail": 0, "ta_exit": 0}
+TXS = {}   # coin -> her 1s mum için (macd4s işareti, trend işareti) — teknik çıkış testi   # tarama parametreleri
 
 
 def sim(e, k, cs, ct, last_px, tp=None):
@@ -41,7 +42,7 @@ def sim(e, k, cs, ct, last_px, tp=None):
         i = bisect.bisect_right(ct, tp_t)
         j = bisect.bisect_left(ct, t) if t is not None else len(ct)
         for q in range(i, j):
-            _, hi, lo, _c = cs[q]
+            hi, lo, _c = cs[q][1], cs[q][2], cs[q][3]
             if hold_end and cs[q][0] >= hold_end:              # süre sınırı
                 real += rem * ((_c * (1 - SLIP * s) / entry - 1) * s)
                 return real * LEV - 2 * FEE * LEV, cs[q][0], "süre"
@@ -57,6 +58,13 @@ def sim(e, k, cs, ct, last_px, tp=None):
                         ns = best * (1 - P["trail"] * d * s)    # en iyi fiyatın arkasından takip
                         ns = max(ns, entry * (1 + 0.003 * s)) if s > 0 else min(ns, entry * (1 + 0.003 * s))
                     stop = max(stop, ns) if s > 0 else min(stop, ns)
+            if P["ta_exit"] and cs[q][0] - t0 >= 4 * H and e["coin"] in TXS and q < len(TXS[e["coin"]]):
+                mg, tg = TXS[e["coin"]][q]
+                ters = (P["ta_exit"] == 1 and mg == -s) or (P["ta_exit"] == 2 and mg == -s and tg == -s) \
+                    or (P["ta_exit"] == 3 and mg == -s and (_c / entry - 1) * s < 0)
+                if ters:                                     # teknik çıkış: mum kapanışında
+                    real += rem * ((_c * (1 - SLIP * s) / entry - 1) * s)
+                    return real * LEV - 2 * FEE * LEV, cs[q][0], "teknik"
             if tpx and cap == 1.0 and ((s > 0 and hi >= tpx) or (s < 0 and lo <= tpx)):
                 real += rem * 0.5 * ((tpx / entry - 1) * s)          # yarısını kâr al
                 rem *= 0.5; cap = 0.5
@@ -118,8 +126,9 @@ def main():
     for e_ in eps:
         by_coin[e_["coin"]].append(e_)
     cs, ct = {}, {}
-    for c in sorted({e["coin"] for e in eps}):
-        cs[c] = S.candles_long(c, start - 30 * DAY, now); ct[c] = [x[0] for x in cs[c]]; time.sleep(0.25)
+    TA2 = bool(os.environ.get("TA2"))
+    for c in sorted({e["coin"] for e in eps} | ({"BTC"} if TA2 else set())):
+        cs[c] = S.candles_long(c, start - 30 * DAY, now, hacim=TA2); ct[c] = [x[0] for x in cs[c]]; time.sleep(0.25)
     print(f"{len(data['whales'])} balina, ilk 100 coinde {len(eps)} pozisyon dönemi")
     cache = {}
 
@@ -280,7 +289,7 @@ def main():
                 print(f"{ad:46} | 6 ay {f[0]:7.1f}$ düşüş %{f[1]*100:4.0f} işlem {f[2]:3} kaz %{f[3]*100:3.0f} || ilk 4 ay {a[0]:6.1f}$ (%{a[1]*100:3.0f}) | son 2 ay {b_[0]:6.1f}$ (%{b_[1]*100:3.0f})", flush=True)
             print("ayar | 6 ay | ilk 4 ay (seçim) | son 2 ay (doğrulama)")
             dene("ŞU ANKİ BOT")
-            if os.environ.get("OPT") in ("7", "8", "9"):
+            if os.environ.get("OPT") in ("7", "8", "9", "10"):
                 # ---------- TEKNİK ANALİZ FİLTRELERİ: sadece işlemden önce kapanmış 1s mumlarla, ileriye bakmadan ----------
                 import math
                 IND = {}
@@ -330,6 +339,169 @@ def main():
                     "trend + RSI aşırı değil": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and not ((L_(tr) and x["r1"] > 70) or (not L_(tr) and x["r1"] < 30)),
                     "trend + MACD aynı yönde": lambda tr, x: (x["px"] > x["e200"]) == L_(tr) and (x["h4"] > 0) == L_(tr),
                 }
+
+                if os.environ.get("OPT") == "10":
+                    import random, statistics
+                    def uyum(x, side):
+                        L = side == "LONG"
+                        return sum([(x["h4"] > 0) == L, (x["e50"] > x["e200"]) == L, (x["m24"] > 0) == L])
+                    # ---- ek göstergeler (sadece işlemden önce kapanmış mumlar)
+                    EK = {}
+                    def ek(c):
+                        if c in EK: return EK[c]
+                        C = cs[c]; hh = [x[1] for x in C]; ll = [x[2] for x in C]; cl = [x[3] for x in C]; vv = [x[4] if len(x) > 4 else 0 for x in C]
+                        tr = [hh[0] - ll[0]] + [max(hh[k] - ll[k], abs(hh[k] - cl[k - 1]), abs(ll[k] - cl[k - 1])) for k in range(1, len(C))]
+                        atr = [None] * len(C); a_ = None
+                        for k in range(len(C)):
+                            a_ = tr[k] if a_ is None else (a_ * 13 + tr[k]) / 14; atr[k] = a_
+                        # 4 saatlik ADX(14)
+                        g = len(C) // 4; H4 = [max(hh[4*k:4*k+4]) for k in range(g)]; L4 = [min(ll[4*k:4*k+4]) for k in range(g)]; C4 = [cl[4*k+3] for k in range(g)]
+                        adx = [None] * g; sp = sm = st_ = None; dx_ = None
+                        for k in range(1, g):
+                            up, dn = H4[k] - H4[k-1], L4[k-1] - L4[k]
+                            pdm, mdm = (up if up > dn and up > 0 else 0), (dn if dn > up and dn > 0 else 0)
+                            t4 = max(H4[k] - L4[k], abs(H4[k] - C4[k-1]), abs(L4[k] - C4[k-1]))
+                            sp = pdm if sp is None else sp - sp / 14 + pdm; sm = mdm if sm is None else sm - sm / 14 + mdm; st_ = t4 if st_ is None else st_ - st_ / 14 + t4
+                            if st_:
+                                pdi, mdi = 100 * sp / st_, 100 * sm / st_
+                                dx = 100 * abs(pdi - mdi) / (pdi + mdi) if pdi + mdi else 0
+                                dx_ = dx if dx_ is None else (dx_ * 13 + dx) / 14; adx[k] = dx_
+                        EK[c] = {"hh": hh, "ll": ll, "cl": cl, "vv": vv, "atr": atr, "adx": adx}
+                        return EK[c]
+                    FND = {}
+                    def fonlama(c):
+                        if c in FND: return FND[c]
+                        out, t_ = [], start - 2 * DAY
+                        for _ in range(15):
+                            try:
+                                b_ = V.post({"type": "fundingHistory", "coin": c, "startTime": t_})
+                            except Exception:
+                                break
+                            if not b_: break
+                            out += [(int(z["time"]), float(z["fundingRate"])) for z in b_]
+                            t_ = int(b_[-1]["time"]) + 1
+                            if len(b_) < 450: break
+                            time.sleep(0.3)
+                        FND[c] = (sorted(out), [z[0] for z in sorted(out)])
+                        return FND[c]
+                    def ozellik(t_):
+                        c = t_["coin"]; x = ta(t_)
+                        if x is None: return None
+                        E = ek(c); i = bisect.bisect_right(ct[c], t_["t"] - 3600_000) - 1; L = t_["side"] == "LONG"; s = 1 if L else -1
+                        o = {"uy": uyum(x, t_["side"]), "uzun": (x["px"] > x["e600"]) == L}
+                        if ":" not in c and c != "BTC" and "BTC" in cs:
+                            bx = ta({"coin": "BTC", "t": t_["t"]}); o["btc"] = uyum(bx, t_["side"]) if bx else None
+                        else:
+                            o["btc"] = None
+                        j4 = max(0, (i - 3) // 4); o["adx"] = E["adx"][j4] if j4 < len(E["adx"]) else None
+                        o["kir"] = (E["cl"][i] >= max(E["hh"][i-480:i]) * .995) if L else (E["cl"][i] <= min(E["ll"][i-480:i]) * 1.005)
+                        v24 = sum(E["vv"][i-23:i+1]); vavg = sum(E["vv"][i-480:i]) / 20 if i >= 480 else 0
+                        o["hac"] = v24 / vavg if vavg else None
+                        o["atr"] = E["atr"][i] / E["cl"][i]
+                        fh, ft = fonlama(c); k_ = bisect.bisect_right(ft, t_["t"])
+                        son8 = [z[1] for z in fh[max(0, k_-8):k_]]
+                        o["fon"] = sum(son8) / len(son8) * s if son8 else None     # + = bizim taraf ödüyor (kalabalık taraf)
+                        return o
+                    # ---- teknik çıkış sinyalleri (her 1s mum için)
+                    for c in cs:
+                        I = ind(c); n = len(cs[c]); out = []
+                        for q in range(n):
+                            j4 = max(0, (q - 3) // 4)
+                            out.append((1 if I["hist4"][j4] > 0 else -1, 1 if I["e50"][q] > I["e200"][q] else -1))
+                        TXS[c] = out
+                    def mc(trs, n):
+                        r = [MF * t_["ret"] * t_.get("size", 1.0) for t_ in trs]
+                        if not r: return 0, 0
+                        m = sum(r) / len(r); pool = [x - .5 * m for x in r]; outs = []
+                        random.seed(7)
+                        for _ in range(6000):
+                            eq = pk = 100.0
+                            for _ in range(n):
+                                eq *= 1 + random.choice(pool); pk = max(pk, eq)
+                                if eq < pk * .6: break
+                            outs.append(eq)
+                        outs.sort(); return outs[len(outs) // 2], 100 * sum(1 for o in outs if o < 100) / len(outs)
+                    G2 = {0: .4, 1: .8, 2: 1.2, 3: 1.6}
+                    def KUR2(ad, filt=None, size=None, pp=None):
+                        global LEV
+                        LEV = 4; old = dict(P); P.update({"be": 1.5}); P.update(pp or {})
+                        bk = dict(B); bk["t2_thr"] = 50_000
+                        trs = build(**bk, coin_k="blok", conv=True, opp=1.0, conv_m=(0.5, 1.6), top_solo=True) + bigev()
+                        out = []
+                        for t_ in trs:
+                            x = ta(t_); u = uyum(x, t_["side"]) if x else None
+                            low = t_.get("solo") or (20 < t_.get("crank", 0) <= 1000 and t_.get("usd", 1e9) < B["t2_thr"])
+                            if u is None and low: continue
+                            if u is not None:
+                                if t_.get("solo") and t_.get("crank", 0) <= 20 and u < 3: continue
+                                if 20 < t_.get("crank", 0) <= 1000 and t_.get("usd", 1e9) < B["t2_thr"] and u < 2: continue
+                                t_ = dict(t_, size=t_.get("size", 1.0) * G2[u])
+                            if filt or size:
+                                o = OZ.get((t_["coin"], t_["t"], t_["side"]))
+                                if o is None:
+                                    o = OZ[(t_["coin"], t_["t"], t_["side"])] = ozellik(t_) or {}
+                                if filt and o and not filt(o): continue
+                                if size and o: t_ = dict(t_, size=t_.get("size", 1.0) * size(o))
+                            out.append(t_)
+                        f = runp(out, maxpos=8, same=5); a_ = runp(out, end=T4, maxpos=8, same=5); b_ = runp(out, start=T4, maxpos=8, same=5); g = mc(out, f[2])
+                        P.clear(); P.update(old); LEV = 5
+                        return (ad, f, a_, b_, g, out)
+                    OZ = {}
+                    ref = KUR2("ŞU ANKİ BOT")
+                    # ilk 4 aydaki işlemlerin oynaklık ortancası (sadece geçmişten)
+                    atrs = []
+                    for t_ in ref[5]:
+                        if t_["t"] < T4:
+                            o = OZ.get((t_["coin"], t_["t"], t_["side"])) or ozellik(t_)
+                            if o: OZ[(t_["coin"], t_["t"], t_["side"])] = o; atrs.append(o["atr"])
+                    MED = statistics.median(atrs) if atrs else 0.01
+                    def yaz(r, isaret=""):
+                        ad, f, a_, b_, g, _ = r
+                        print(f"{isaret:2}{ad:52} | ilk4(seçim) {a_[0]:5.0f}$ düş%{abs(a_[1])*100:3.0f} | SON2(SINAV) {b_[0]:5.0f}$ | 6ay {f[0]:5.0f}$ işl {f[2]:3} düş%{abs(f[1])*100:3.0f} | gerçekçi {g[0]:4.0f}$ (%{g[1]:.0f})", flush=True)
+                    print("\n==================== TEKNİK ANALİZ ARAŞTIRMASI 2 ====================")
+                    print("Seçim SADECE ilk 4 aya göre (✓ = ilk 4 ayda daha iyi ve düşüş artmadı). Son 2 ay seçimde hiç kullanılmadı = sınav.")
+                    yaz(ref, "  ")
+                    V_ = [
+                        ("BTC yönü aynı (2/3+) değilse girme", dict(filt=lambda o: o["btc"] is None or o["btc"] >= 2)),
+                        ("BTC yönü tamamen tersse (0/3) girme", dict(filt=lambda o: o["btc"] is None or o["btc"] >= 1)),
+                        ("BTC uyumuna göre boyut (0.6→1.3)", dict(size=lambda o: 1 if o["btc"] is None else [0.6, 0.85, 1.1, 1.3][o["btc"]])),
+                        ("uzun trend (25 gün) tersse girme", dict(filt=lambda o: o["uzun"])),
+                        ("uzun trend aynıysa 1.3x, tersse 0.7x", dict(size=lambda o: 1.3 if o["uzun"] else 0.7)),
+                        ("ADX<20 (trend yok) ise girme", dict(filt=lambda o: o["adx"] is None or o["adx"] >= 20)),
+                        ("ADX>25 ise 1.3x", dict(size=lambda o: 1.3 if (o["adx"] or 0) > 25 else 1.0)),
+                        ("kırılımda (20g zirve/dip) 1.4x", dict(size=lambda o: 1.4 if o["kir"] else 1.0)),
+                        ("hacim ortalamanın 1.2x üstündeyse 1.3x", dict(size=lambda o: 1.3 if (o["hac"] or 0) >= 1.2 else 1.0)),
+                        ("hacim düşükse (<0.8x) girme", dict(filt=lambda o: o["hac"] is None or o["hac"] >= 0.8)),
+                        ("oynaklığa göre boyut (sakin büyük, oynak küçük)", dict(size=lambda o: max(0.5, min(1.5, MED / o["atr"])) if o["atr"] else 1)),
+                        ("çok oynaksa (2x ortanca) girme", dict(filt=lambda o: not o["atr"] or o["atr"] <= 2 * MED)),
+                        ("kalabalık tarafsa (fonlama yüksek) girme", dict(filt=lambda o: o["fon"] is None or o["fon"] <= 2.5e-5)),
+                        ("kalabalığın tersindeysek (fonlama bize ödüyor) 1.3x", dict(size=lambda o: 1.3 if (o["fon"] or 0) < -1e-5 else 1.0)),
+                        ("çıkış: MACD(4s) tersine dönünce", dict(pp={"ta_exit": 1})),
+                        ("çıkış: MACD ve trend ikisi de tersse", dict(pp={"ta_exit": 2})),
+                        ("çıkış: zarardayken MACD tersine dönünce", dict(pp={"ta_exit": 3})),
+                    ]
+                    iyi = []
+                    for ad, kw_ in V_:
+                        r = KUR2(ad, **kw_)
+                        ok = r[2][0] > ref[2][0] and abs(r[2][1]) <= abs(ref[2][1]) + 0.02
+                        yaz(r, "✓ " if ok else "  ")
+                        if ok: iyi.append((r[2][0] - ref[2][0], ad, kw_))
+                    print("\n-- BİRLEŞİM (sadece ilk 4 aya göre, en iyiden başlayarak ekle) --")
+                    iyi.sort(key=lambda z: -z[0])
+                    fs, ss, pp_ = [], [], {}
+                    best = ref; secilen = []
+                    for _, ad, kw_ in iyi:
+                        f2 = fs + ([kw_["filt"]] if "filt" in kw_ else []); s2 = ss + ([kw_["size"]] if "size" in kw_ else []); p2 = {**pp_, **kw_.get("pp", {})}
+                        r = KUR2(" + ".join(secilen + [ad])[:52], filt=(lambda o, F=tuple(f2): all(f(o) for f in F)) if f2 else None,
+                                 size=(lambda o, S_=tuple(s2): __import__("math").prod(f(o) for f in S_)) if s2 else None, pp=p2)
+                        if r[2][0] > best[2][0] and abs(r[2][1]) <= abs(ref[2][1]) + 0.02:
+                            fs, ss, pp_, best = f2, s2, p2, r; secilen.append(ad); yaz(r, "+ ")
+                        else:
+                            yaz(r, "x ")
+                    print("\nSEÇİLEN:", " + ".join(secilen) if secilen else "hiçbiri")
+                    print("SINAV (son 2 ay, seçimde hiç görülmedi):")
+                    yaz(ref, "  "); yaz(best, "→ ")
+                    return
 
                 if os.environ.get("OPT") == "9":
                     import random

@@ -39,7 +39,7 @@ def fills_back(addr, start):
     return sorted(res, key=lambda x: x["time"])
 
 
-def candles_long(coin, start, end):
+def candles_long(coin, start, end, hacim=False):
     out, t = [], start
     while t < end:
         try:
@@ -48,7 +48,7 @@ def candles_long(coin, start, end):
             break
         if not cs:
             break
-        out += [(int(x["t"]), float(x["h"]), float(x["l"]), float(x["c"])) for x in cs]
+        out += [(int(x["t"]), float(x["h"]), float(x["l"]), float(x["c"])) + ((float(x.get("v") or 0),) if hacim else ()) for x in cs]
         t = int(cs[-1]["t"]) + 1
         if len(cs) < 4000:
             break
