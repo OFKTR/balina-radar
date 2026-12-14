@@ -379,6 +379,9 @@ button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
 .bxm.ok{background:rgba(46,189,133,.12);border:1px solid rgba(46,189,133,.4)}.bxm.no{background:rgba(246,70,93,.12);border:1px solid rgba(246,70,93,.4)}
 .bxpz{padding:12px 14px}.bxpzh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
 .bxpzg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:12.5px;margin:10px 0 2px}.bxpzg div{display:flex;flex-direction:column}.bxpzg span{color:var(--mut);font-size:11px}
+
+.toast{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:80;max-width:520px;margin:auto;padding:13px 15px;border-radius:14px;font-size:13.5px;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.5);cursor:pointer}
+.toast.ok{background:#0f2a1f;border:1px solid rgba(46,189,133,.5)}.toast.no{background:#2a1015;border:1px solid rgba(246,70,93,.5)}
 </style>
 </head>
 <body>
@@ -396,7 +399,7 @@ const IC={borsa:'<svg viewBox="0 0 24 24"><path d="M7 4v3M7 17v3M17 3v4M17 15v5"
  whale:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
  stock:'<svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="16" y="4" width="3" height="13" rx="1"/></svg>',
  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 4"/><path d="M12 17h.01"/></svg>'};
-const TABS=[["bot","Bot"],["borsa","Borsa"],["coin","Kripto"],["stock","Hisseler"],["whale","Balinalar"],["news","Haberler"]];
+const TABS=[["bot","Bot"],["coin","Kripto"],["stock","Hisseler"],["whale","Balinalar"],["news","Haberler"]];
 let tab="bot";history.replaceState(null,"","#bot");let D=null,sortBy="money",nf="all",nc="",open=new Set(),live={},first=true;
 
 const $=s=>document.querySelector(s);
@@ -667,7 +670,7 @@ async function canliHesap(){const a=adres();if(!a||document.hidden)return;
   const pos={};for(const ap of [...(m.assetPositions||[]),...(x.assetPositions||[])]){const p=ap.position;if(+p.szi)pos[p.coin]={upnl:+p.unrealizedPnl,szi:+p.szi,entry:+p.entryPx,liq:p.liquidationPx?+p.liquidationPx:null,margin:+p.marginUsed}}
   const usdc=(sp.balances||[]).filter(b=>b.coin=="USDC").reduce((s,b)=>s+ +b.total,0);
   LA={t:Date.now(),pos,eq:usdc};laT=Date.now();soonRender()}catch(e){}}
-function soonRender(){if(rq)return;rq=setTimeout(()=>{rq=0;if(["bot","coin","stock","borsa"].includes(tab))render()},1500)}
+function soonRender(){if(rq)return;rq=setTimeout(()=>{rq=0;if(["bot","coin","stock"].includes(tab))render()},1500)}
 function wsBaslat(){try{WS=new WebSocket("wss://api.hyperliquid.xyz/ws");
  WS.onopen=()=>{wsOK=true;for(const sub of [{type:"allMids"},{type:"allMids",dex:"xyz"}])WS.send(JSON.stringify({method:"subscribe",subscription:sub}))};
  WS.onmessage=ev=>{try{const m=JSON.parse(ev.data);if(m.channel=="allMids"){const mids=m.data.mids||{};for(const k in mids)live[k]=+mids[k];soonRender()}}catch(e){}};
@@ -695,12 +698,14 @@ function posCard(p){
  <div class="trl"><span>Stop <b>${px(p.stop)}</b></span><span>Giriş <b>${px(p.entry)}</b></span><span>Şimdi <b>${px(now)}</b></span></div>
  <div class="ent">Stopa uzaklık <b>%${kalan.toFixed(1)}</b> · marjin <b>$${mg.toFixed(2)}</b>${t.inanc&&t.inanc!=1?` · balina hesabının <b>%${Math.round((t.inanc_oran||0)*100)}</b>'ini koydu → <b>${t.inanc}x</b> büyüklük`:""}${p.cohort_ratio!=null?` · balina pozisyonunun <b>%${Math.round(p.cohort_ratio*100)}</b>'i duruyor`:""}${p.realized?` · alınan <b class="${p.realized>=0?"g":"r"}">${money(p.realized)}</b>`:""}</div>
  ${p.asistan?`<div class="ast ${p.asistan.durum}"><div class="ad">${esc(p.asistan.ad)}</div><div class="tv">${esc(p.asistan.tavsiye)}</div>${taUyum(p.coin,p.side)!=null?`<div class="tv" style="margin-top:6px">${taRozet(p.coin,p.side)} ${taYorum(p.coin,p.side)}</div>`:(taGetir(p.coin),"")}</div>`:""}
- <div class="acts"><a class="btn kill" href="${kapatURL(p.coin)}" target="_blank" rel="noopener">✕ Kapat</a><a class="btn" href="${hlURL(p.coin)}" target="_blank" rel="noopener">Hyperliquid'de aç ↗</a></div></div>`}
+ <div class="acts">${typeof anlikHazir=="function"&&anlikHazir()?`<button class="btn kill" onclick="anlikKapat('${p.coin}')">✕ Kapat</button>`:`<a class="btn kill" href="${kapatURL(p.coin)}" target="_blank" rel="noopener">✕ Kapat</a>`}<a class="btn" href="${hlURL(p.coin)}" target="_blank" rel="noopener">Hyperliquid'de aç ↗</a></div></div>`}
 
 
 function acForm(){
  const kr=Object.keys(D?.coin_rank||{}),hs=Object.keys(D?.stock_rank||{}),cfg=BOT?.cfg||{};
- const opts=[...kr.map(c=>`<option value="${esc(c)}">`),...hs.map(c=>`<option value="${esc(nm(c))} (hisse)">`)].join("");
+ if(typeof piyasaGetir=="function"&&!MK.list.length)piyasaGetir().then(()=>soonRender());
+ const tum=typeof MK!="undefined"?MK.list.slice().sort((a,b)=>b.vol-a.vol):[],kr2=[...new Set([...kr,...tum.filter(x=>!x.dex).map(x=>x.coin)])],hs2=[...new Set([...hs,...tum.filter(x=>x.dex).map(x=>x.coin)])];
+ const opts=[...kr2.map(c=>`<option value="${esc(c)}">`),...hs2.map(c=>`<option value="${esc(nm(c))} (hisse)">`)].join("");
  return `<details class="fold"><summary>Kendin işlem aç <span>bot stopunu koyar</span></summary><div class="in">
  <div class="note" style="margin:0 0 10px">Seçtiğin işlemi bot açar ve borsaya stop koyar. Senin ${cfg.elle_max||5} işlem yerin var; bota her zaman ${cfg.bot_yedek??3} işlemin parası ayrılır. Balina karnesini etkilemez.</div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -718,14 +723,15 @@ function acYon(x){acS=x;render();return;const L=$("#acLong"),S=$("#acShort");if(
 function acGonder(){
  let c=($("#acC")?.value||"").trim();const m=+($("#acM")?.value||0),k=+($("#acK")?.value||5);
  if(!c){alert("Coin seç.");return}
- const hs=Object.keys(D?.stock_rank||{}),kr=Object.keys(D?.coin_rank||{});
+ const tum=typeof MK!="undefined"?MK.list:[],hs=[...new Set([...Object.keys(D?.stock_rank||{}),...tum.filter(x=>x.dex).map(x=>x.coin)])],kr=[...new Set([...Object.keys(D?.coin_rank||{}),...tum.filter(x=>!x.dex).map(x=>x.coin)])];
  c=c.replace(/\s*\(hisse\)$/i,"");
  let coin=kr.find(x=>x.toUpperCase()==c.toUpperCase())||hs.find(x=>nm(x).toUpperCase()==c.toUpperCase())||hs.find(x=>x.toUpperCase()==c.toUpperCase());
  if(!coin){const C=c.toUpperCase(),yak=[...kr,...hs.map(nm)].filter(x=>x.toUpperCase().startsWith(C.slice(0,2))).slice(0,6);
-  alert(`"${c}" listede yok. Bot sadece hacme göre ilk 100 coini ve ilk 50 hisseyi açabilir.${yak.length?"\n\nBunlardan birini mi demek istedin? "+yak.join(", "):""}\n\nListeden seçmek için kutuya dokunup yazmaya başla.`);return}
+  alert(`"${c}" Hyperliquid'de bulunamadı.${yak.length?"\n\nBunlardan birini mi demek istedin? "+yak.join(", "):""}\n\nListeden seçmek için kutuya dokunup yazmaya başla.`);return}
  if(!(m>=5)){alert("Marjin en az 5$ olmalı.");return}
- if(!confirm(`${nm(coin)} ${acS} · ${m}$ marjin · ${k}x (yaklaşık ${(m*k).toFixed(0)}$'lık pozisyon)${acV.t?" · balinayla birlikte çıkacak":" · kapatmak sana kalacak"}. GitHub'da istek hazırlansın mı?`))return;
- window.open(acURL(coin,acS,m,k,acV.t),"_blank","noopener")}
+ const ani=typeof anlikHazir=="function"&&anlikHazir();
+ if(!confirm(`${nm(coin)} ${acS} · ${m}$ marjin · ${k}x (yaklaşık ${(m*k).toFixed(0)}$'lık pozisyon)${acV.t?" · balinayla birlikte çıkacak":" · kapatmak sana kalacak"}. ${ani?"Şimdi açılsın mı?":"GitHub'da istek hazırlansın mı?"}`))return;
+ if(ani)anlikAc(coin,acS,m,k,acV.t);else window.open(acURL(coin,acS,m,k,acV.t),"_blank","noopener")}
 
 
 function eqChart(b,eqv){
@@ -774,12 +780,13 @@ function rBot2(){
   h+=`<div class="grp"><h2>Karne</h2><span class="n">kapanan işlemler · ücret düşülmüş</span></div><div class="krw">${kc(kr.bot,"Bot","🤖")}${kc(kr.sen,"Sen","👤")}</div>`}
  if(b.fren)h+=`<div class="hline" style="margin-top:10px;color:var(--y)">🧯 <span><b>Otomatik fren devrede.</b> Botun son ${b.fren_bilgi?.n} işlemi toplam ${money(b.fren_bilgi?.toplam)}. Yeni işlemler ${cfg.fren_kaldirac||3}x açılıyor, toplam artıya dönünce kendiliğinden kalkar.</span></div>`;
  else if(b.fren_bilgi)h+=`<div class="note" style="margin-top:8px">🧯 Otomatik fren: botun son ${b.fren_bilgi.n} işlemi ${money(b.fren_bilgi.toplam)}. En az ${cfg.fren_min_islem||12} işlemden sonra toplam zarara düşerse kaldıraç ${cfg.fren_kaldirac||3}x'e iner.</div>`;
+ if(typeof anahtarKutu=="function")h+=anahtarKutu();
  const tg=BOT.telegram||{};
  if(!tg.bagli)h+=`<details class="fold"><summary>📲 Telefona bildirim <span>${tg.anahtar?"son adım: bota mesaj at":"kurulmadı"}</span></summary><div class="in" style="font-size:13.5px;line-height:1.6">
  ${tg.anahtar?`Anahtar eklenmiş. Telegram'da oluşturduğun bota <b>/start</b> yaz, 1 dakika içinde "bağlandı" mesajı gelir.`:`Bot işlem açınca, kapatınca ve güçlü öneri çıkınca Telegram'dan mesaj gelir.<br>
  1. Telegram'da <b>@BotFather</b>'ı aç, <b>/newbot</b> yaz, bir isim ver.<br>2. Verdiği uzun anahtarı kopyala (kimseyle paylaşma, bana da yazma).<br>
  3. GitHub'da depo → Settings → Secrets and variables → Actions → <b>New repository secret</b>. Name: <b>TG_TOKEN</b>, Secret: anahtar.<br>4. Oluşturduğun bota <b>/start</b> yaz. Bot 5-6 saat içinde (ya da yeniden başlatınca hemen) bağlanır.`}</div></details>`;
- h+=`<div class="grp"><h2>Açık işlemler</h2>${ps.length>1?`<a class="n" style="color:var(--r);text-decoration:none" href="${kapatURL("hepsi")}" target="_blank" rel="noopener">hepsini kapat</a>`:""}</div>`;
+ h+=`<div class="grp"><h2>Açık işlemler</h2>${ps.length>1?(typeof anlikHazir=="function"&&anlikHazir()?`<a class="n" style="color:var(--r);text-decoration:none" href="#" onclick="anlikHepsi();return false">hepsini kapat</a>`:`<a class="n" style="color:var(--r);text-decoration:none" href="${kapatURL("hepsi")}" target="_blank" rel="noopener">hepsini kapat</a>`):""}</div>`;
  h+=ps.length?ps.map(posCard).join(""):`<div class="card empty" style="padding:26px 14px">Açık işlem yok. Bot balinaların yeni pozisyonlarını bekliyor.</div>`;
  if(ps.length)h+=`<div class="note">“Kapat” GitHub'da hazır bir istek açar; gönderdiğinde bot 1-2 dakika içinde kapatır. Anında kapatmak için “Hyperliquid'de aç” ile kendin de kapatabilirsin.</div>`;
  h+=acForm();
@@ -900,10 +907,11 @@ function shCiz(){const v=shV;if(!v)return;const cfg=BOT?.cfg||{},b=(BOT?.books||
  <button class="opt rec" onclick="shGit(1)"><b>Balinayla birlikte çık</b><span>Önerilen. Balinalar azaltınca azaltır, kapatınca kapatır; kâr büyüyünce stop girişe çekilir.</span></button>
  <button class="opt" onclick="shGit(0)"><b>Kendim kapatırım</b><span>Bot sadece stop koyar, ne zaman çıkacağına sen karar verirsin.</span></button>
  <button class="btn" style="width:100%;margin-top:8px" onclick="document.getElementById('sheet').remove();shV=null">Vazgeç</button>
- <div class="note" style="margin:8px 0 0">GitHub'da hazır istek açılır, “Submit new issue” deyince 1-2 dakikada açılır. Önerilen tutar bakiyene göre hesaplanır, bakiye büyüdükçe büyür.</div></div>`;
+ <div class="note" style="margin:8px 0 0">${typeof anlikHazir=="function"&&anlikHazir()?"⚡ Seçince emir <b>saniyesinde</b> borsaya gider, stop otomatik konur.":"GitHub'da hazır istek açılır, “Submit new issue” deyince 1-2 dakikada açılır. Bot sekmesindeki “⚡ Anında işlem”den anahtar eklersen saniyesinde açılır."} Önerilen tutar bakiyene göre hesaplanır.</div></div>`;
  document.body.appendChild(d)}
 function shM(x){shV.m=x;shCiz()}function shK(x){shV.k=x;shCiz()}
-function shGit(t){const v=shV;if(!v)return;window.open(acURL(v.coin,v.side,v.m,v.k,t),"_blank","noopener");document.getElementById("sheet")?.remove();shV=null}
+function shGit(t){const v=shV;if(!v)return;document.getElementById("sheet")?.remove();shV=null;
+ if(typeof anlikHazir=="function"&&anlikHazir())anlikAc(v.coin,v.side,v.m,v.k,!!t);else window.open(acURL(v.coin,v.side,v.m,v.k,t),"_blank","noopener")}
 
 /* ================= TEKNİK ANALİZ (tarayıcıda, Hyperliquid 1 saatlik mumlarından) ================= */
 const TA={},TAq=new Set();
@@ -1003,7 +1011,6 @@ function rHelp(){return `<div class="card help">
 <h3>⚠️ Unutma</h3>Veri her dakika yenilenir. Balinalar da yanılır ve başka borsalarda göremediğimiz pozisyonları olabilir. Araştırmalar, kârlı bir hesabı kopyalayanların çoğunun aynı kârı elde edemediğini gösteriyor, çünkü sen onların girişini geç ve daha kötü fiyattan yakalıyorsun. Bu site yatırım tavsiyesi değildir. Kaldıraçlı işlemde paranın tamamını kaybedebilirsin.</div>`}
 
 function render(anim){
- if(tab=="borsa"&&typeof borsaCiz=="function"){rBorsa();borsaCiz();return}
  if(!D)return;
  const age=Date.now()-D.updated;
  $("#live").innerHTML=D.updated?`<span class="pulse ${age>5*60e3?"old":""}"></span>${wsOK?"canlı · ":""}${ago(D.updated)}`:"veri yok";
@@ -1013,7 +1020,7 @@ function render(anim){
  if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
  else h+=({sig:()=>rMarket("kripto"),bot:rBot2,coin:()=>rMarket("kripto"),stock:()=>rMarket("hisse"),hedge:rHedge,news:rNews,whale:rWhales3,help:rHelp}[tab]||rBot2)();
- const m=$("#main");if(m.dataset.bx){delete m.dataset.bx;if(typeof CH!="undefined"&&CH){try{CH.remove()}catch(e){}CH=null;CHS=null}}
+ const m=$("#main");
  const acik=new Set([...m.querySelectorAll("details[open] summary")].map(x=>x.firstChild?.textContent));
  const odak=document.activeElement&&["adr","acC","acM","acK"].includes(document.activeElement.id)?1:null;
  if(odak!==null)return;                                   // adres yazılırken sayfayı yenileme
@@ -1023,11 +1030,11 @@ function render(anim){
 const OWNER=location.hostname.split(".")[0],REPO=location.pathname.split("/").filter(Boolean)[0]||"balina-radar";
 const SRC=[`https://raw.githubusercontent.com/${OWNER}/${REPO}/veri/data.json`,"data.json"];
 let BOT=null;
-async function loadBot(){for(const u of [SRC[0].replace("data.json","bot.json"),"bot.json"]){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;BOT=await r.json();if(["bot","whale","coin","stock","borsa"].includes(tab))render();return}catch(e){}}}
+async function loadBot(){for(const u of [SRC[0].replace("data.json","bot.json"),"bot.json"]){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;BOT=await r.json();if(["bot","whale","coin","stock"].includes(tab))render();return}catch(e){}}}
 async function load(){loadBot();
  for(const u of SRC){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();
   if(!D||(j.updated||0)>=(D.updated||0))D=j;render();return}catch(e){}}
- if(!D&&tab!="borsa")$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}
+ if(!D)$("#main").innerHTML=`<div class="empty">Veri yüklenemedi. Sayfayı yenile.</div>`}
 async function livePrices(){try{const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids"}'});const j=await r.json();for(const k in j)live[k]=+j[k];
  try{const r2=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"type":"allMids","dex":"xyz"}'});const j2=await r2.json();for(const k in j2)live[k]=+j2[k]}catch(e){}if(tab=="coin"||tab=="bot"||tab=="stock")render()}catch(e){}}
 tabs();load().then(livePrices);wsBaslat();canliHesap();
@@ -1042,6 +1049,6 @@ async function surumKontrol(){if(SURUM.startsWith("__"))return;try{
   location.replace(location.pathname+"?v="+v.slice(0,8)+location.hash)}}catch(e){}}
 setInterval(surumKontrol,120e3);document.addEventListener("visibilitychange",()=>{if(!document.hidden)surumKontrol()});setTimeout(surumKontrol,3e3);
 </script>
-<script src="borsa.js?v=__SURUM__"></script>
+<script src="anlik.js?v=__SURUM__"></script>
 </body>
 </html>
