@@ -947,7 +947,19 @@ def fren_kontrol(book, cfg):
             .format(n=len(hs), t=book["fren_bilgi"]["toplam"], k=cfg["fren_kaldirac"] if book["fren"] else cfg["vip_kaldirac"]))
 
 
-def sahiplen(book, be, oo, cfg):
+def _acilis_kimligi(be, coin):
+    """Bu coinde son 30 dk'daki açılış dolumunun emir kimliği (sitenin koyduğu 0xba1e… işareti)."""
+    try:
+        fs = be.info.user_fills_by_time(be.addr, now_ms() - 30 * 60_000)
+    except Exception:
+        return None
+    for f in sorted(fs, key=lambda f: -int(f["time"])):
+        if f["coin"] == coin and "Open" in f.get("dir", "") and str(f.get("cloid") or "").startswith("0xba1e"):
+            return f["cloid"]
+    return None
+
+
+def sahiplen(book, be, oo, cfg, whale_pos=None, st=None):
     """Borsada olup defterde olmayan pozisyonlar (panelden açılan) → 'senin işlemin' olarak deftere al.
     Defterdeki pozisyon borsada küçüldüyse (panelden kısmen kapatıldı) → gerçek dolumlarla işle."""
     try:
@@ -986,14 +998,24 @@ def sahiplen(book, be, oo, cfg):
         else:
             stop, sl_oid = ent * (1 - s * 0.85 / max(1, lev)), None     # stop yoksa tasfiyeden hemen önce koruma stopu
         sz = abs(szi)
+        kim_ = _acilis_kimligi(be, c)
+        takip_, cohort_ = bool(kim_ and kim_[6:8] == "01"), []
+        if takip_ and whale_pos is not None:                          # "balinayla birlikte çık": şu an aynı yönde olan güvenilir balinalar
+            seed = (st or {}).get("_vip_seed", {})
+            for a, ps in whale_pos.items():
+                if any(q["coin"] == c and q["side"] == side and not q.get("hedge") for q in ps) \
+                        and not vip_status(book, a, cfg, seed, sinif(c))[2]:
+                    cohort_.append(a)
+            takip_ = bool(cohort_)
         book["positions"][c] = {
             "coin": c, "side": side, "entry": ent, "sz": sz, "sz0": sz, "lev": lev,
             "margin": round(float(p.get("marginUsed") or sz * ent / max(1, lev)), 2), "d": abs(ent - stop) / ent, "stop": stop,
             "sl_oid": sl_oid, "t": now_ms(), "best": ent, "tp_done": 0, "realized": 0.0, "exits": [], "score": None,
-            "cohort": [], "cohort_peak": 0, "follow_only": True, "takip": False, "giris_ucret": round(sz * ent * FEE, 4),
+            "cohort": cohort_, "cohort_peak": cohort_usd(c, side, cohort_, whale_pos or {}) if cohort_ else 0,
+            "follow_only": True, "takip": takip_, "giris_ucret": round(sz * ent * FEE, 4),
             "mode": "elle", "kaynak": "panel", "trigger": {"mode": "elle", "kaynak": "panel"}}
         log(book, f"[elle] {c} {side} AÇILDI {lev}x · {book['positions'][c]['margin']}$ · giriş {ent:.6g} · stop {stop:.6g} · "
-                  f"panelden açıldı{'' if sl else ' (stop yoktu, tasfiyeden önce koruma stopu konacak)'}")
+                  f"anında açıldı{f' · {len(cohort_)} balinayla birlikte çıkacak' if takip_ else ''}{'' if sl else ' (stop yoktu, tasfiyeden önce koruma stopu konacak)'}")
 
 
 def elle_limit(book, cfg):
@@ -1116,7 +1138,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
     if name == "gercek":
         oo = be.acik_emirler()
         if oo is not None:
-            sahiplen(book, be, oo, cfg)
+            sahiplen(book, be, oo, cfg, whale_pos, st)
             oids = {o["oid"] for o in oo}
             for coin, pos in book["positions"].items():
                 if pos.get("sl_oid") not in oids:
@@ -1381,7 +1403,7 @@ def tg_islemler(st, book):
         lev, m = p.get("lev"), p.get("margin") or 0
         tr = p.get("trigger") or {}
         if p.get("kaynak") == "panel":
-            neden = "sitedeki borsa panelinden açtın"
+            neden = "sitede anında açtın" + (" · balinayla birlikte çıkacak" if p.get("takip") else "")
         elif p.get("mode") == "elle":
             neden = "senin isteğin"
         elif isinstance(tr, dict) and tr.get("usd"):
