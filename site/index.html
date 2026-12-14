@@ -345,6 +345,40 @@ button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
 .tag2 div{display:flex;flex-direction:column;gap:1px}.tag2 span{color:var(--mut);font-size:11.5px}
 .tay{font-size:12.5px;color:var(--mut);margin-top:10px;line-height:1.5}
 .sheet .sh{max-height:90vh;overflow-y:auto;overscroll-behavior:contain}
+
+/* ===== borsa ===== */
+.bxin{width:100%;background:var(--card2);border:1px solid var(--line2);color:var(--txt);padding:11px 14px;border-radius:12px;font:inherit;font-size:15px}
+.bxin.sm{width:110px;padding:8px 10px;font-size:14px}
+.bxr{display:grid;grid-template-columns:1fr auto 78px;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.bxr:last-child{border:0}.bxr.bxh{cursor:default;font-size:11.5px;color:var(--mut);padding:8px 0}
+.bxr span:first-child{min-width:0}.bxr small{display:block;color:var(--mut);font-size:11.5px;margin-top:1px}
+.bxr .num{text-align:right;font-weight:600}
+.bxp{display:block;font-style:normal;text-align:center;font-size:12.5px;font-weight:650;padding:6px 0;border-radius:8px}
+.bxp.u{background:rgba(46,189,133,.15);color:var(--g)}.bxp.d{background:rgba(246,70,93,.15);color:var(--r)}
+.bxtop{display:flex;align-items:center;gap:10px;margin:6px 0 8px}
+.bxgeri,.bxfav{flex:0 0 auto;width:38px;height:38px;border-radius:12px;background:var(--card2);border:1px solid var(--line2);color:var(--txt);font-size:22px;line-height:1;cursor:pointer}
+.bxfav{font-size:18px;color:var(--y)}
+.bxnm{font-size:17px;font-weight:750}.bxpx{font-size:24px;font-weight:750;letter-spacing:-.02em}
+.bxch{height:300px;border-radius:14px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.bxleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--mut);margin:6px 2px 10px}
+.bxleg i{display:inline-block;width:12px;height:2px;margin-right:4px;vertical-align:middle}.bxleg i.dash{border-top:2px dashed var(--mut);height:0;background:none}
+.bxst{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
+.bxst div{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}.bxst span{color:var(--mut);font-size:11px}
+.bxseg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card2);padding:4px;border-radius:12px;margin-bottom:12px}
+.bxseg button{border:0;background:none;color:var(--mut);font:inherit;font-weight:700;padding:10px;border-radius:9px;cursor:pointer}
+.bxseg button.on.l{background:var(--g);color:#04140c}.bxseg button.on.s{background:var(--r);color:#fff}
+.bxrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}.bxrow>span{flex:0 0 74px;font-size:12.5px;color:var(--mut)}
+.bxrow .chips{flex:1;margin:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px}.bxrow .chips::-webkit-scrollbar{display:none}
+.bxrow .chip,#bxForm .chips .chip{padding:7px 11px;font-size:12.5px;flex:0 0 auto}
+.bxrow small{white-space:nowrap}
+.bxsum{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:4px}
+.bxsum div{display:flex;justify-content:space-between;font-size:13px}.bxsum span{color:var(--mut)}
+.bxgo{width:100%;margin-top:12px;border:0;border-radius:14px;padding:15px;font:inherit;font-size:16px;font-weight:750;cursor:pointer}
+.bxgo.l{background:var(--g);color:#04140c}.bxgo.s{background:var(--r);color:#fff}.bxgo:disabled{opacity:.4}
+.bxm{padding:12px 14px;border-radius:12px;margin:8px 0;font-size:13.5px;line-height:1.5}
+.bxm.ok{background:rgba(46,189,133,.12);border:1px solid rgba(46,189,133,.4)}.bxm.no{background:rgba(246,70,93,.12);border:1px solid rgba(246,70,93,.4)}
+.bxpz{padding:12px 14px}.bxpzh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
+.bxpzg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:12.5px;margin:10px 0 2px}.bxpzg div{display:flex;flex-direction:column}.bxpzg span{color:var(--mut);font-size:11px}
 </style>
 </head>
 <body>
@@ -353,7 +387,7 @@ button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
 <nav class="tabbar"><div id="tabs"></div></nav>
 
 <script>
-const IC={
+const IC={borsa:'<svg viewBox="0 0 24 24"><path d="M7 4v3M7 17v3M17 3v4M17 15v5"/><rect x="5" y="7" width="4" height="10" rx="1"/><rect x="15" y="7" width="4" height="8" rx="1"/></svg>',
  sig:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg>',
  coin:'<svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>',
  bot:'<svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="13.5" r="1.2"/><circle cx="15" cy="13.5" r="1.2"/></svg>',
@@ -362,7 +396,7 @@ const IC={
  whale:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
  stock:'<svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="16" y="4" width="3" height="13" rx="1"/></svg>',
  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 4"/><path d="M12 17h.01"/></svg>'};
-const TABS=[["bot","Bot"],["coin","Kripto"],["stock","Hisseler"],["whale","Balinalar"],["news","Haberler"]];
+const TABS=[["bot","Bot"],["borsa","Borsa"],["coin","Kripto"],["stock","Hisseler"],["whale","Balinalar"],["news","Haberler"]];
 let tab="bot";history.replaceState(null,"","#bot");let D=null,sortBy="money",nf="all",nc="",open=new Set(),live={},first=true;
 
 const $=s=>document.querySelector(s);
@@ -633,7 +667,7 @@ async function canliHesap(){const a=adres();if(!a||document.hidden)return;
   const pos={};for(const ap of [...(m.assetPositions||[]),...(x.assetPositions||[])]){const p=ap.position;if(+p.szi)pos[p.coin]={upnl:+p.unrealizedPnl,szi:+p.szi,entry:+p.entryPx,liq:p.liquidationPx?+p.liquidationPx:null,margin:+p.marginUsed}}
   const usdc=(sp.balances||[]).filter(b=>b.coin=="USDC").reduce((s,b)=>s+ +b.total,0);
   LA={t:Date.now(),pos,eq:usdc};laT=Date.now();soonRender()}catch(e){}}
-function soonRender(){if(rq)return;rq=setTimeout(()=>{rq=0;if(["bot","coin","stock"].includes(tab))render()},1500)}
+function soonRender(){if(rq)return;rq=setTimeout(()=>{rq=0;if(["bot","coin","stock","borsa"].includes(tab))render()},1500)}
 function wsBaslat(){try{WS=new WebSocket("wss://api.hyperliquid.xyz/ws");
  WS.onopen=()=>{wsOK=true;for(const sub of [{type:"allMids"},{type:"allMids",dex:"xyz"}])WS.send(JSON.stringify({method:"subscribe",subscription:sub}))};
  WS.onmessage=ev=>{try{const m=JSON.parse(ev.data);if(m.channel=="allMids"){const mids=m.data.mids||{};for(const k in mids)live[k]=+mids[k];soonRender()}}catch(e){}};
@@ -977,8 +1011,10 @@ function render(anim){
  if(D.updated&&age>15*60e3&&tab!="help")h+=`<div class="err">⏳ Veri ${ago(D.updated)} güncellendi. Normalde her dakika yenilenir, birazdan gelmesi lazım.</div>`;
  if(D.errors?.length&&tab!="help")h+=`<div class="err">⚠️ ${D.errors.slice(0,3).map(esc).join("<br>")}</div>`;
  if(!D.coins?.length&&tab!="help")h+=`<div class="empty">Henüz veri yok. İlk güncelleme birkaç dakika sürebilir.</div>`;
+ if(tab=="borsa"&&D?.coins?.length){rBorsa();borsaCiz();return}
  else h+=({sig:()=>rMarket("kripto"),bot:rBot2,coin:()=>rMarket("kripto"),stock:()=>rMarket("hisse"),hedge:rHedge,news:rNews,whale:rWhales3,help:rHelp}[tab]||rBot2)();
- const m=$("#main"),acik=new Set([...m.querySelectorAll("details[open] summary")].map(x=>x.firstChild?.textContent));
+ const m=$("#main");if(m.dataset.bx){delete m.dataset.bx;if(typeof CH!="undefined"&&CH){try{CH.remove()}catch(e){}CH=null;CHS=null}}
+ const acik=new Set([...m.querySelectorAll("details[open] summary")].map(x=>x.firstChild?.textContent));
  const odak=document.activeElement&&["adr","acC","acM","acK"].includes(document.activeElement.id)?1:null;
  if(odak!==null)return;                                   // adres yazılırken sayfayı yenileme
  m.innerHTML=h;for(const d of m.querySelectorAll("details"))if(acik.has(d.querySelector("summary")?.firstChild?.textContent))d.open=true;if(anim||first){m.classList.remove("fade");void m.offsetWidth;m.classList.add("fade");first=false}}
@@ -987,7 +1023,7 @@ function render(anim){
 const OWNER=location.hostname.split(".")[0],REPO=location.pathname.split("/").filter(Boolean)[0]||"balina-radar";
 const SRC=[`https://raw.githubusercontent.com/${OWNER}/${REPO}/veri/data.json`,"data.json"];
 let BOT=null;
-async function loadBot(){for(const u of [SRC[0].replace("data.json","bot.json"),"bot.json"]){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;BOT=await r.json();if(["bot","whale","coin","stock"].includes(tab))render();return}catch(e){}}}
+async function loadBot(){for(const u of [SRC[0].replace("data.json","bot.json"),"bot.json"]){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;BOT=await r.json();if(["bot","whale","coin","stock","borsa"].includes(tab))render();return}catch(e){}}}
 async function load(){loadBot();
  for(const u of SRC){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});if(!r.ok)continue;const j=await r.json();
   if(!D||(j.updated||0)>=(D.updated||0))D=j;render();return}catch(e){}}
@@ -1006,5 +1042,6 @@ async function surumKontrol(){if(SURUM.startsWith("__"))return;try{
   location.replace(location.pathname+"?v="+v.slice(0,8)+location.hash)}}catch(e){}}
 setInterval(surumKontrol,120e3);document.addEventListener("visibilitychange",()=>{if(!document.hidden)surumKontrol()});setTimeout(surumKontrol,3e3);
 </script>
+<script src="borsa.js?v=__SURUM__"></script>
 </body>
 </html>
