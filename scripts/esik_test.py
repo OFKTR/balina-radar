@@ -455,6 +455,21 @@ def main():
                             o = OZ.get((t_["coin"], t_["t"], t_["side"])) or ozellik(t_)
                             if o: OZ[(t_["coin"], t_["t"], t_["side"])] = o; atrs.append(o["atr"])
                     MED = statistics.median(atrs) if atrs else 0.01
+                    if os.environ.get("KOMBO2"):
+                        import math
+                        KIR = lambda o: 1.4 if o["kir"] else 1.0
+                        ADX = lambda o: 1.3 if (o["adx"] or 0) > 25 else 1.0
+                        OYN = lambda o: max(0.5, min(1.5, MED / o["atr"])) if o["atr"] else 1
+                        BTC = lambda o: 1 if o["btc"] is None else [0.6, 0.85, 1.1, 1.3][o["btc"]]
+                        K = [("ŞU ANKİ BOT", []), ("kırılım 1.4x", [KIR]), ("kırılım + ADX>25", [KIR, ADX]), ("kırılım + oynaklık boyutu", [KIR, OYN]),
+                             ("kırılım + ADX>25 + oynaklık", [KIR, ADX, OYN]), ("oynaklık boyutu", [OYN]), ("kırılım + ADX>25 + oynaklık + BTC", [KIR, ADX, OYN, BTC])]
+                        print("\n==== İKİ DÖNEMDE DE GEÇEN GÖSTERGELERİN BİRLEŞİMLERİ ====")
+                        for ad, fs_ in K:
+                            r = KUR2(ad, size=(lambda o, F=tuple(fs_): math.prod(f(o) for f in F)) if fs_ else None)
+                            _, f, a_, b_, g, _ = r
+                            print(f"{ad:40} | ilk4 {a_[0]:5.0f}$ düş%{abs(a_[1])*100:3.0f} | son2 {b_[0]:5.0f}$ düş%{abs(b_[1])*100:3.0f} | 6ay {f[0]:5.0f}$ işl {f[2]:3} düş%{abs(f[1])*100:3.0f} | gerçekçi {g[0]:4.0f}$ (zarar %{g[1]:.0f})", flush=True)
+                        print(f"(oynaklık ortancası ilk 4 aydan: saatlik %{MED*100:.2f})")
+                        return
                     def yaz(r, isaret=""):
                         ad, f, a_, b_, g, _ = r
                         print(f"{isaret:2}{ad:52} | ilk4(seçim) {a_[0]:5.0f}$ düş%{abs(a_[1])*100:3.0f} | SON2(SINAV) {b_[0]:5.0f}$ | 6ay {f[0]:5.0f}$ işl {f[2]:3} düş%{abs(f[1])*100:3.0f} | gerçekçi {g[0]:4.0f}$ (%{g[1]:.0f})", flush=True)
