@@ -815,7 +815,7 @@ function rBot2(){
  h+=`<details class="fold"><summary>Kurallar ve ayarlar <span>${cfg.mod=="gercek"?"gerçek para":"sanal para"} · ${cfg.vip_kaldirac||6}x</span></summary><div class="in" style="font-size:13.5px;line-height:1.6">
  <b>Ne zaman girer?</b><br>• İlk ${cfg.ust_coin_sayisi||20} kripto: ${cfg.ust_pencere_saat||2} saat içinde ${cfg.ust_min_balina||2} balina, her biri ${usd(cfg.ust_min_usd||1e6)}+${cfg.ust_tek_uyum?` · ya da tek balina ${usd(cfg.ust_min_usd||1e6)}+ ve teknik analiz ${cfg.ust_tek_uyum}/3 aynı yönde`:""}<br>• ${(cfg.ust_coin_sayisi||20)+1}–${cfg.coin_siniri||100}. kripto: tek balina ${usd(cfg.alt_tam_usd||cfg.alt_min_usd||1e5)}+${cfg.alt_tam_usd&&cfg.alt_min_usd<cfg.alt_tam_usd?` · ${usd(cfg.alt_min_usd)}–${usd(cfg.alt_tam_usd)} arası girişlerde teknik analiz en az ${cfg.alt_dusuk_uyum||2}/3 aynı yönde olmalı`:""}<br>${cfg.hisse_modu?`• İlk ${cfg.hisse_siniri||50} hisse/emtia: tek balina ${usd(cfg.hisse_min_usd||25e4)}+${cfg.hisse_haftasonu?" (cuma 23:00 – pazartesi 17:30 arası yeni hisse işlemi yok)":""}<br>`:""}• Balinanın o alandaki (kripto/hisse) kopya karnesi eksideyse girmez · o coinde (60 gün, en az 2 kopya) zarar ettiriyorsa girmez<br>• İnanç: balina hesabının %5'inden azını koyduysa ${cfg.inanc_kucuk??0.5}x, %20'sinden fazlasını koyduysa ${cfg.inanc_buyuk??1.6}x büyüklük (stop mesafesi aynı kalır)<br>• Takip edilen başka balinalar aynı coinde ters yönde daha büyük pozisyondaysa girmez<br>• Büyük balina: tek balina 10 dakika içinde ${usd(cfg.buyuk_kripto_usd||1e7)}+ açarsa ilk 20 coinde de ikinci balina beklenmez<br>• · hedge'leri kopyalamaz · fiyat %${cfg.vip_gec_kalma}'den fazla kaçtıysa ya da ${cfg.vip_gecerlilik_dk} dk geçtiyse girmez
  <br><br><b>Büyüklük ve risk</b><br>• ${cfg.vip_kaldirac}x izole · işlem başı bakiyenin ~%${((cfg.marjin_yuzde||15)*(cfg.vip_boyut||.73)).toFixed(0)}'i marjin · en fazla ${mx} işlem, aynı yönde ${cfg.max_ayni_yon}<br>• Stop borsada: işlem başı en fazla %${cfg.islem_max_kayip_yuzde} kayıp · günlük %${cfg.gunluk_max_kayip_yuzde} · zirveden %${cfg.toplam_max_dusus_yuzde} düşüşte her şey kapanır
- ${cfg.ta_mod&&cfg.ta_mod!="yok"?`<br>• Teknik analiz: MACD, trend ve son 24 saat balinayla aynı yöndeyse daha büyük girer (3/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[3]}x, 2/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[2]}x), değilse daha küçük (1/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[1]}x, 0/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[0]}x)${cfg.ta_min_uyum?` · ${cfg.ta_min_uyum}/3'ten az uyumda girmez`:""}`:""}
+ ${cfg.ta_kirilim_kat?`<br>• Kırılım (fiyat 20 günlük zirveyi/dibi kırıyor): ${cfg.ta_kirilim_kat}x · güçlü trend (ADX > ${cfg.ta_adx_esik||25}): ${cfg.ta_adx_kat}x`:""} ${cfg.ta_mod&&cfg.ta_mod!="yok"?`<br>• Teknik analiz: MACD, trend ve son 24 saat balinayla aynı yöndeyse daha büyük girer (3/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[3]}x, 2/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[2]}x), değilse daha küçük (1/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[1]}x, 0/3 → ${(cfg.ta_katlar||[.6,.85,1.15,1.4])[0]}x)${cfg.ta_min_uyum?` · ${cfg.ta_min_uyum}/3'ten az uyumda girmez`:""}`:""}
  <br>• Otomatik fren: botun son işlemleri zarara dönerse kaldıraç ${cfg.fren_kaldirac||2}x'e iner
  <br><br><b>Çıkış</b><br>• Balina azalttıkça azaltır, kapatınca kapatır · stop
  <br><br><a style="color:var(--b)" href="https://github.com/${OWNER}/${REPO}/edit/main/bot_ayar.json" target="_blank" rel="noopener">Ayarları GitHub'da değiştir ↗</a>${adres()?` · <a style="color:var(--mut)" href="#" onclick="adresSil();return false">bu cihazdaki adresi sil</a>`:""}</div></details>`;
@@ -939,9 +939,13 @@ async function taGetir(c){if(TAq.has(c)||(TA[c]&&Date.now()-TA[c].t<6e5))return;
   for(let j=Math.max(W,cs.length-480);j<cs.length-W;j++){const a=hh.slice(j-W,j+W+1),b=ll.slice(j-W,j+W+1);if(hh[j]==Math.max(...a))tep.push(hh[j]);if(ll[j]==Math.min(...b))dip.push(ll[j])}
   const birles=xs=>xs.sort((a,b)=>a-b).reduce((o,v)=>{if(o.length&&Math.abs(v/o[o.length-1]-1)<.006)o[o.length-1]=(o[o.length-1]+v)/2;else o.push(v);return o},[]);
   const sev=birles([...tep,...dip]),dir=sev.filter(v=>v>son*1.002).slice(0,3),dest=sev.filter(v=>v<son*.998).reverse().slice(0,3);
+  const zr=Math.max(...hh.slice(-481,-1)),dp=Math.min(...ll.slice(-481,-1)),kirL=son>=zr*.995,kirS=son<=dp*1.005;
+  const g4=Math.floor(cs.length/4),H4=[],L4=[],C4=[];for(let k=0;k<g4;k++){H4.push(Math.max(...hh.slice(4*k,4*k+4)));L4.push(Math.min(...ll.slice(4*k,4*k+4)));C4.push(cl[4*k+3])}
+  let sp=null,sm=null,st=null,adx=null;for(let k=1;k<g4;k++){const up=H4[k]-H4[k-1],dn=L4[k-1]-L4[k],pd=up>dn&&up>0?up:0,md=dn>up&&dn>0?dn:0,t4=Math.max(H4[k]-L4[k],Math.abs(H4[k]-C4[k-1]),Math.abs(L4[k]-C4[k-1]));
+   sp=sp==null?pd:sp-sp/14+pd;sm=sm==null?md:sm-sm/14+md;st=st==null?t4:st-st/14+t4;if(st){const pi=100*sp/st,mi=100*sm/st,dx=pi+mi?100*Math.abs(pi-mi)/(pi+mi):0;adx=adx==null?dx:(adx*13+dx)/14}}
   const i=cl.length-1,h4=cl.filter((_,k)=>(i-k)%4==0),m12=emaA(h4,12),m26=emaA(h4,26),mac=m12.map((v,k)=>v-m26[k]),sg=emaA(mac,9),hist=mac[mac.length-1]-sg[sg.length-1];
   const e50=emaA(cl,50)[i],e200=emaA(cl,200)[i],r1=rsiA(cl)[i],r4=rsiA(h4)[h4.length-1],m24=cl[i]/cl[i-24]-1,w=cl.slice(-480),hi=Math.max(...w),lo=Math.min(...w);
-  TA[c]={t:now,px:cl[i],macd:hist>0?1:-1,trend:e50>e200?1:-1,mom:m24>0?1:-1,m24,r1,r4,hi,lo,dir,dest}}
+  TA[c]={t:now,px:cl[i],macd:hist>0?1:-1,trend:e50>e200?1:-1,mom:m24>0?1:-1,m24,r1,r4,hi,lo,dir,dest,kirL,kirS,adx}}
  catch(e){TA[c]={t:Date.now(),yok:1}}finally{TAq.delete(c);soonRender()}}
 
 /* ================= İŞLEM PLANI: nerede gir, stop nerede, ne zaman çık =================
@@ -960,6 +964,8 @@ function plan(coin,side,m,k){
   neden.push(`✅ ${o.who.length} güvenilir balina aynı yönde (${usd(o.usd)})`)}
  else neden.push(ayni?`〰️ Aynı yönde balina var (${usd(ayni)}) ama güvenilir 10'dan değil`:`〰️ Takip ettiğimiz hiçbir balina bu yönde değil`);
  if(ters>Math.max(ayni,1e5))neden.push(`❌ Ters yönde daha büyük balina var (${usd(ters)})`);
+ if(x&&(L?x.kirL:x.kirS))neden.push(`✅ Kırılım: fiyat 20 günlük ${L?"zirveyi":"dibi"} kırıyor (testlerde en iyi girişler bunlardı; bot burada 1.4x büyük girer)`);
+ if(x&&x.adx!=null)neden.push(x.adx>25?`✅ Güçlü trend (ADX ${x.adx.toFixed(0)}): bot 1.3x büyük girer`:x.adx<20?`〰️ Zayıf trend (ADX ${x.adx.toFixed(0)}): piyasa yatay, hareket sınırlı kalabilir`:`〰️ Orta güçte trend (ADX ${x.adx.toFixed(0)})`);
  if(u===0||ters>Math.max(ayni,1e5)||(o&&o.kacti>3))k_="kirmizi";
  else if(u>=2&&o&&o.kacti<=3)k_="yesil";
  return {p,L,s,d,stop,koru,hedef,destek,not,kayip:not*d,koruKaz:not*d*1.5,hedefKaz:hedef?not*Math.abs(hedef/p-1):null,karar:k_,neden,u,o}}
@@ -973,7 +979,8 @@ function planKart(coin,side,m,k){
  <div class="ld">${sat.map(([v,a,z,c])=>`<div class="lr ${c}"><span>${a}</span><b class="num">${px(v)}</b><i>${z}</i></div>`).join("")}</div>
  <div class="pc"><b>Ne zaman çıkmalı?</b><br>1) Balinalar pozisyonu kapatınca (“Balinayla birlikte çık” seçersen otomatik).<br>
  2) Fiyat ${px(P.koru)} seviyesine gelince stop girişe çekilir, artık zarar etmezsin.<br>3) Fiyat ${px(P.stop)} seviyesine gelirse stop çalışır, en fazla $${P.kayip.toFixed(2)} kaybedersin.
- ${P.hedef?`<br>4) ${px(P.hedef)} ${P.L?"direnç":"destek"}: fiyat burada takılabilir; balinalar satarsa bot da çıkar.`:""}</div></div>`}
+ ${P.hedef?`<br>4) ${px(P.hedef)} ${P.L?"direnç":"destek"}: fiyat burada takılabilir; balinalar satarsa bot da çıkar.`:""}
+ <br><small>Testte “MACD dönünce çık” gibi teknik çıkışlar çok kötü sonuç verdi (6 ayda 100$ → 67–97$); en iyi çıkış balinaları takip etmek.</small></div></div>`}
 function kararRozet(coin,side){const P=plan(coin,side,10,BOT?.cfg?.vip_kaldirac||4);if(!P||P.u==null){taGetir(coin);return ""}
  return `<span class="kr ${P.karar}">${{yesil:"🟢 Gir",sari:"🟡 Bekle",kirmizi:"🔴 Girme"}[P.karar]}</span>`}
 function neYapmali(p){

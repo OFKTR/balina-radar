@@ -53,6 +53,10 @@ DEFAULTS = {
     "stop_sonrasi_bekle_saat": 6,
     "kar_koru_R": 1.5,
     "ta_mod": "yok",                 # teknik analiz: "yok", "macd" (1.3/0.7) ya da "puan" (0/3→0.6x … 3/3→1.4x)
+    "ta_kirilim_kat": 0,             # fiyat 20 günlük zirveyi (long) / dibi (short) kırıyorsa işlem büyüklüğü çarpanı (0 = kapalı)
+    "ta_adx_kat": 0,                 # 4s ADX ta_adx_esik'ten büyükse (güçlü trend) çarpan (0 = kapalı)
+    "ta_adx_esik": 25,
+    "ta_oynaklik_hedef": 0,          # saatlik ATR/fiyat hedefi: sakin piyasada büyük, oynakta küçük gir (0 = kapalı)
     "ta_min_uyum": 0,                # en az kaç gösterge (MACD, trend, 24s) balinayla aynı yönde olmalı (0 = filtre yok)
     "elle_max": 5,                   # senin elle açtığın işlemler için yer
     "bot_yedek": 3,                  # bota her zaman bu kadar işlemin parası ayrılır
@@ -1049,7 +1053,10 @@ def ta_bilgi(coin):
         now = now_ms()
         cs = G.post_info({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1h",
                                                               "startTime": now - 34 * 24 * 3600_000, "endTime": now}})
-        cl = [float(x["c"]) for x in cs if int(x["t"]) + 3600_000 <= now]
+        kap = [x for x in cs if int(x["t"]) + 3600_000 <= now]
+        cl = [float(x["c"]) for x in kap]
+        hh = [float(x["h"]) for x in kap]
+        ll = [float(x["l"]) for x in kap]
         if len(cl) < 250:
             _TA[coin] = {"t": time.time(), "yok": True}
             return _TA[coin]
@@ -1059,8 +1066,33 @@ def ta_bilgi(coin):
         mac = [a - b for a, b in zip(m12, m26)]
         sg = _ema_list(mac, 9)
         e50, e200 = _ema_list(cl, 50)[i], _ema_list(cl, 200)[i]
+        # kırılım: son kapanış 20 günlük zirveye/dibe %0.5 yakın ya da ötesinde
+        zirve, dip = max(hh[max(0, i - 480):i]), min(ll[max(0, i - 480):i])
+        # oynaklık: 14 saatlik ATR / fiyat
+        a_ = None
+        for k in range(max(1, i - 200), i + 1):
+            tr = max(hh[k] - ll[k], abs(hh[k] - cl[k - 1]), abs(ll[k] - cl[k - 1]))
+            a_ = tr if a_ is None else (a_ * 13 + tr) / 14
+        # 4 saatlik ADX(14)
+        g = len(cl) // 4
+        H4 = [max(hh[4 * k:4 * k + 4]) for k in range(g)]
+        L4 = [min(ll[4 * k:4 * k + 4]) for k in range(g)]
+        C4 = [cl[4 * k + 3] for k in range(g)]
+        sp = sm = st_ = dx_ = None
+        for k in range(1, g):
+            up, dn = H4[k] - H4[k - 1], L4[k - 1] - L4[k]
+            pdm, mdm = (up if up > dn and up > 0 else 0), (dn if dn > up and dn > 0 else 0)
+            t4 = max(H4[k] - L4[k], abs(H4[k] - C4[k - 1]), abs(L4[k] - C4[k - 1]))
+            sp = pdm if sp is None else sp - sp / 14 + pdm
+            sm = mdm if sm is None else sm - sm / 14 + mdm
+            st_ = t4 if st_ is None else st_ - st_ / 14 + t4
+            if st_:
+                pdi, mdi = 100 * sp / st_, 100 * sm / st_
+                dx = 100 * abs(pdi - mdi) / (pdi + mdi) if pdi + mdi else 0
+                dx_ = dx if dx_ is None else (dx_ * 13 + dx) / 14
         _TA[coin] = {"t": time.time(), "macd": 1 if mac[-1] - sg[-1] > 0 else -1, "trend": 1 if e50 > e200 else -1,
-                     "mom": 1 if cl[i] / cl[i - 24] > 1 else -1, "m24": cl[i] / cl[i - 24] - 1}
+                     "mom": 1 if cl[i] / cl[i - 24] > 1 else -1, "m24": cl[i] / cl[i - 24] - 1,
+                     "kir_l": cl[i] >= zirve * 0.995, "kir_s": cl[i] <= dip * 1.005, "atr": a_ / cl[i], "adx": dx_}
     except Exception as e:
         print("ta hatası", coin, e)
         _TA[coin] = {"t": time.time() - 540, "yok": True}            # 1 dk sonra tekrar dene
@@ -1255,6 +1287,16 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                         ta_kat = (cfg.get("ta_katlar") or [TA_KAT[k] for k in range(4)])[uy]
                     elif cfg["ta_mod"] == "macd":
                         ta_kat = 1.3 if ta_bilgi(coin)["macd"] == sgn(fr["side"]) else 0.7
+                    tb = ta_bilgi(coin) or {}
+                    ek_ = []
+                    if cfg.get("ta_kirilim_kat") and tb.get("kir_l" if fr["side"] == "LONG" else "kir_s"):
+                        ta_kat *= cfg["ta_kirilim_kat"]; ek_.append(f"kırılım x{cfg['ta_kirilim_kat']}")
+                    if cfg.get("ta_adx_kat") and (tb.get("adx") or 0) > cfg.get("ta_adx_esik", 25):
+                        ta_kat *= cfg["ta_adx_kat"]; ek_.append(f"güçlü trend (ADX {tb['adx']:.0f}) x{cfg['ta_adx_kat']}")
+                    if cfg.get("ta_oynaklik_hedef") and tb.get("atr"):
+                        ok_ = max(0.5, min(1.5, cfg["ta_oynaklik_hedef"] / tb["atr"]))
+                        ta_kat *= ok_; ek_.append(f"oynaklık x{ok_:.2f}")
+                    fr["ta_ek"] = ek_
             fr["ta_uyum"], fr["ta_kat"] = uy, ta_kat
             margin = fr["marjin_usd"] if fr.get("marjin_usd") else base * cfg["marjin_yuzde"] / 100 * fr.get("boyut", 1.0) * ta_kat
             kullanilan = sum(p_.get("margin") or 0 for p_ in book["positions"].values())
@@ -1297,7 +1339,7 @@ def run_book(name, book, be, coins, mids, whale_pos, cfg, st, t0):
                        "evre": (c.get("evre") or {}).get("phase"), "guven": fr.get("guven"),
                        "guven_parts": fr.get("guven_parts"), "coin_sira": fr.get("crank"),
                        "inanc": fr.get("inanc"), "inanc_oran": fr.get("inanc_oran"), "addrs": fr.get("addrs"),
-                       "ta_uyum": fr.get("ta_uyum"), "ta_kat": fr.get("ta_kat"),
+                       "ta_uyum": fr.get("ta_uyum"), "ta_kat": fr.get("ta_kat"), "ta_ek": fr.get("ta_ek"),
                        "defter": st.get("book_imb", {}).get(coin)}}
             book["positions"][coin] = pos
             book.setdefault("used", {})[fr.get("key", coin + fr["side"])] = fr.get("first", st["seen"].get(coin + fr["side"]))
@@ -1408,7 +1450,9 @@ def tg_islemler(st, book):
             neden = "senin isteğin"
         elif isinstance(tr, dict) and tr.get("usd"):
             wn = tr.get("whales"); wn = len(wn) if isinstance(wn, list) else wn
-            neden = f"{wn} balina {usd_s(tr['usd'])} açtı" + (f" · inanç x{tr['inanc']}" if tr.get("inanc") else "")
+            neden = f"{wn} balina {usd_s(tr['usd'])} açtı" + (f" · inanç x{tr['inanc']}" if tr.get("inanc") else "") \
+                + (f" · teknik analiz {tr['ta_uyum']}/3" if tr.get("ta_uyum") is not None else "") \
+                + (" · " + ", ".join(tr["ta_ek"]) if tr.get("ta_ek") else "")
         else:
             neden = "balina kopyası"
         tg_send(st, f"🟢 İşlem açıldı: {nm_(p['coin'])} {p['side']} · {lev}x\n"
