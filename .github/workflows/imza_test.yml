@@ -1,0 +1,21 @@
+name: İmza testi
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          cd scripts/imza && npm init -y >/dev/null && npm i ethers@6.13.4 @msgpack/msgpack@3.0.0-beta2 >/dev/null
+          echo '{"type":"module"}' > ../../site/package.json
+          pip install -q hyperliquid-python-sdk==0.24.1
+          node test.mjs > out.json && python3 test.py < out.json
