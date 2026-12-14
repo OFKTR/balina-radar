@@ -153,14 +153,6 @@
  ],
  "ac": [
   {
-   "id": 38,
-   "t": 1797074364113,
-   "coin": "xyz:ORCL",
-   "side": "SHORT",
-   "marjin": 10.0,
-   "lev": 6
-  },
-  {
    "id": 41,
    "t": 1797142984534,
    "coin": "xyz:ORCL",
@@ -415,6 +407,15 @@
    "coin": "BTC",
    "side": "SHORT",
    "marjin": 20.0,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 88,
+   "t": 1797274895106,
+   "coin": "BTC",
+   "side": "SHORT",
+   "marjin": 15.0,
    "lev": 10,
    "takip": true
   }
