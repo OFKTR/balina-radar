@@ -1,0 +1,22 @@
+name: Evren testi
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        e: ["100 50", "150 50", "250 50", "100 100", "100 200", "150 100"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          set -- ${{ matrix.e }}
+          git fetch -q --depth 1 origin veri && git show origin/veri:data.json > data.json
+          N_KRIPTO=$1 N_HISSE=$2 HISSE=1 OPT=9 EVREN=1 python scripts/esik_test.py data.json 2>&1 | grep -E "^SONUÇ|Traceback|Error" || true

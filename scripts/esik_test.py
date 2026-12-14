@@ -87,13 +87,17 @@ def main():
     import os
     data = json.load(open(sys.argv[1]))
     rank = dict(data["coin_rank"])
+    if os.environ.get("N_KRIPTO"):                                # evren testi: hacme göre ilk N coin
+        mm, cc = V.post({"type": "metaAndAssetCtxs"})
+        vv = sorted(((u["name"], float(c.get("dayNtlVlm") or 0)) for u, c in zip(mm["universe"], cc) if not u.get("isDelisted")), key=lambda x: -x[1])
+        rank = {n: i for i, (n, _) in enumerate(vv[:int(os.environ["N_KRIPTO"])], 1)}
     HISSE = bool(os.environ.get("HISSE"))
     srank = {}
     if HISSE:
         V.ALLOW_DEX.add("xyz")
         meta, ctxs = V.post({"type": "metaAndAssetCtxs", "dex": "xyz"})
         vol = sorted(((u["name"], float(c.get("dayNtlVlm") or 0)) for u, c in zip(meta["universe"], ctxs)), key=lambda x: -x[1])
-        srank = {n: i for i, (n, _) in enumerate(vol[:50], 1)}
+        srank = {n: i for i, (n, _) in enumerate(vol[:int(os.environ.get("N_HISSE", 50))], 1)}
     now = int(time.time() * 1000); start = now - 182 * DAY; cut = now - 30 * DAY
     mids = {k: float(v) for k, v in V.post({"type": "allMids"}).items() if not k.startswith("@")}
     if HISSE:
@@ -370,6 +374,13 @@ def main():
                         f = runp(out, **rp); a_ = runp(out, end=T4, **rp); b_ = runp(out, start=T4, **rp); g = mc(out, f[2])
                         P.clear(); P.update(old); LEV = 5
                         return (ad, f, a_, b_, g)
+                    if os.environ.get("EVREN"):
+                        G2 = {0: .4, 1: .8, 2: 1.2, 3: 1.6}
+                        r = KUR(f"EVREN kripto {len(rank)} · hisse {len(srank)}", kat=G2, rp={"maxpos": 8, "same": 5},
+                                kw={"B": {"t2_thr": 50_000}, "top_solo": True}, alt=(3, 2, 9))
+                        ad, f, a_, b_, g = r
+                        print(f"SONUÇ {ad:34} | 6 ay {f[0]:5.0f}$ | işlem {f[2]:3} | kazanan %{f[3]*100:3.0f} | düşüş %{abs(f[1])*100:3.0f} | ilk4 {a_[0]:5.0f}$ | son2 {b_[0]:5.0f}$ | gerçekçi {g[0]:5.0f}$ (zarar %{g[1]:.0f})", flush=True)
+                        return
                     rows = [KUR("0) ŞU ANKİ AYAR (4x + teknik analiz boyutu)")]
                     ref = rows[0]
                     def yaz(r):
