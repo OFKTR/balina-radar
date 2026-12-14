@@ -455,6 +455,26 @@ def main():
                             o = OZ.get((t_["coin"], t_["t"], t_["side"])) or ozellik(t_)
                             if o: OZ[(t_["coin"], t_["t"], t_["side"])] = o; atrs.append(o["atr"])
                     MED = statistics.median(atrs) if atrs else 0.01
+                    if os.environ.get("SIMDIKI"):
+                        import math
+                        KIR = lambda o: 1.4 if o["kir"] else 1.0
+                        ADX = lambda o: 1.3 if (o["adx"] or 0) > 25 else 1.0
+                        r = KUR2("ŞU ANKİ AYARLAR", size=lambda o: KIR(o) * ADX(o))
+                        _, f, a_, b_, g, trs = r
+                        print("\n==== ŞU ANKİ AYARLARLA 6 AY (100$ ile) ====")
+                        print(f"GERÇEK 6 AY: {f[0]:.0f}$ | işlem {f[2]} | kazanan %{f[3]*100:.0f} | en büyük düşüş %{abs(f[1])*100:.0f} | ilk 4 ay {a_[0]:.0f}$ | son 2 ay {b_[0]:.0f}$")
+                        rr = [MF * t_["ret"] * t_.get("size", 1.0) for t_ in trs]; m = sum(rr) / len(rr); n = f[2]
+                        for sad, h in (("EN İYİ", 0.0), ("EN GERÇEKÇİ", 0.5), ("EN KÖTÜ", 1.0)):
+                            random.seed(11); pool = [x - h * m for x in rr]; outs, dur = [], 0
+                            for _ in range(20000):
+                                eq = pk = 100.0
+                                for _ in range(n):
+                                    eq *= 1 + random.choice(pool); pk = max(pk, eq)
+                                    if eq < pk * 0.6: dur += 1; break
+                                outs.append(eq)
+                            outs.sort(); q = lambda p_: outs[int(p_ * len(outs))]
+                            print(f"{sad:12}: ortalama {q(0.5):.0f}$ (kötü şans {q(0.10):.0f}$ – iyi şans {q(0.90):.0f}$) | zararla bitme %{100*sum(1 for x in outs if x < 100)/len(outs):.0f} | %40 korumada durma %{100*dur/len(outs):.0f}")
+                        return
                     if os.environ.get("KOMBO2"):
                         import math
                         KIR = lambda o: 1.4 if o["kir"] else 1.0
