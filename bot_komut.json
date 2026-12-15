@@ -153,15 +153,6 @@
  ],
  "ac": [
   {
-   "id": 65,
-   "t": 1797190988531,
-   "coin": "BTC",
-   "side": "SHORT",
-   "marjin": 11.4,
-   "lev": 10,
-   "takip": true
-  },
-  {
    "id": 67,
    "t": 1797191818756,
    "coin": "XLM",
@@ -419,6 +410,15 @@
    "coin": "xyz:AAPL",
    "side": "SHORT",
    "marjin": 21.7,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 107,
+   "t": 1797362574597,
+   "coin": "xyz:UNITREE",
+   "side": "SHORT",
+   "marjin": 22.0,
    "lev": 10,
    "takip": true
   }
