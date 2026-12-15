@@ -153,15 +153,6 @@
  ],
  "ac": [
   {
-   "id": 50,
-   "t": 1797179035409,
-   "coin": "XLM",
-   "side": "LONG",
-   "marjin": 20.6,
-   "lev": 10,
-   "takip": true
-  },
-  {
    "id": 53,
    "t": 1797182378159,
    "coin": "xyz:SPCX",
@@ -419,6 +410,15 @@
    "coin": "LIT",
    "side": "SHORT",
    "marjin": 22.6,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 98,
+   "t": 1797305966245,
+   "coin": "LIT",
+   "side": "SHORT",
+   "marjin": 12.2,
    "lev": 10,
    "takip": true
   }
