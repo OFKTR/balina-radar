@@ -21,7 +21,7 @@
    }
   }
  },
- "0x2e3d94f0562703b25c83308a05046ddaf9a8dd14": {
+ "0xf39e1e2dd85ca64105e921b6f857a2f4fc565cb9": {
   "kripto": {
    "n": 0,
    "ret": 0,
@@ -32,7 +32,12 @@
    "ret": 0,
    "win": null
   },
-  "coin": {}
+  "coin": {
+   "ETH": {
+    "n": 1,
+    "ret": 1.256
+   }
+  }
  },
  "0xbd6a65ef504a12f0ed8e8dfd3253b02ebc62c00d": {
   "kripto": {
@@ -72,40 +77,23 @@
    }
   }
  },
- "0xab5e6f394951c28ab1873007e373202689cdbec3": {
+ "0x2e3d94f0562703b25c83308a05046ddaf9a8dd14": {
   "kripto": {
-   "n": 13,
-   "ret": -0.5273,
-   "win": 0.15
+   "n": 0,
+   "ret": 0,
+   "win": null
   },
   "hisse": {
    "n": 0,
    "ret": 0,
    "win": null
   },
-  "coin": {
-   "JUP": {
-    "n": 6,
-    "ret": -0.2649
-   },
-   "WLD": {
-    "n": 7,
-    "ret": -0.357
-   },
-   "FET": {
-    "n": 4,
-    "ret": -0.2808
-   },
-   "ETH": {
-    "n": 4,
-    "ret": -0.0144
-   }
-  }
+  "coin": {}
  },
  "0x21eaaee21905a7b9fbbb093caba2ee27fc1e9352": {
   "kripto": {
    "n": 2,
-   "ret": 0.5825,
+   "ret": 0.748,
    "win": 1.0
   },
   "hisse": {
@@ -116,11 +104,11 @@
   "coin": {
    "BTC": {
     "n": 2,
-    "ret": 0.5825
+    "ret": 0.748
    },
    "xyz:SP500": {
     "n": 1,
-    "ret": 0.3988
+    "ret": 0.4544
    }
   }
  },
@@ -144,9 +132,9 @@
  },
  "0xeac842b2214cfece3f0d288293da19f408d91ede": {
   "kripto": {
-   "n": 3,
-   "ret": -0.1336,
-   "win": 0.67
+   "n": 2,
+   "ret": -0.144,
+   "win": 0.5
   },
   "hisse": {
    "n": 0,
@@ -172,7 +160,7 @@
   },
   "hisse": {
    "n": 4,
-   "ret": -0.3006,
+   "ret": -0.3611,
    "win": 0.25
   },
   "coin": {
@@ -190,7 +178,7 @@
    },
    "xyz:GOOGL": {
     "n": 1,
-    "ret": -0.2445
+    "ret": -0.3049
    },
    "xyz:XYZ100": {
     "n": 1,
@@ -199,46 +187,6 @@
    "xyz:CRWV": {
     "n": 1,
     "ret": 0.0117
-   }
-  }
- },
- "0x217a1b7f4f8cdd0dc8e2f734477683642646edaa": {
-  "kripto": {
-   "n": 1,
-   "ret": 1.1495,
-   "win": 1.0
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {
-   "BTC": {
-    "n": 1,
-    "ret": 1.1495
-   }
-  }
- },
- "0x3e6805e8694bb2b717a828c1bfa32df5d6580cc9": {
-  "kripto": {
-   "n": 1,
-   "ret": 0.0035,
-   "win": 1.0
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {
-   "xyz:SPCX": {
-    "n": 1,
-    "ret": -0.1364
-   },
-   "BTC": {
-    "n": 1,
-    "ret": 0.0035
    }
   }
  },
@@ -278,8 +226,8 @@
  },
  "0x71cfa5e263e866f7961091e01ebc5a2d11616c20": {
   "kripto": {
-   "n": 4,
-   "ret": -0.3296,
+   "n": 5,
+   "ret": -0.3444,
    "win": 0.0
   },
   "hisse": {
@@ -288,10 +236,6 @@
    "win": null
   },
   "coin": {
-   "PENDLE": {
-    "n": 4,
-    "ret": -0.1003
-   },
    "INJ": {
     "n": 2,
     "ret": -0.0108
@@ -300,13 +244,17 @@
     "n": 8,
     "ret": -0.1056
    },
+   "PENDLE": {
+    "n": 4,
+    "ret": -0.1003
+   },
    "WIF": {
     "n": 1,
     "ret": -0.1257
    },
    "AVAX": {
-    "n": 1,
-    "ret": -0.1031
+    "n": 2,
+    "ret": -0.1179
    }
   }
  },
@@ -332,29 +280,59 @@
    }
   }
  },
- "0x2fcb6898d5a0623de19c3691904927685014c4d8": {
+ "0xab5e6f394951c28ab1873007e373202689cdbec3": {
+  "kripto": {
+   "n": 14,
+   "ret": -0.5736,
+   "win": 0.14
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {
+   "JUP": {
+    "n": 4,
+    "ret": -0.196
+   },
+   "WLD": {
+    "n": 8,
+    "ret": -0.4033
+   },
+   "FET": {
+    "n": 4,
+    "ret": -0.2808
+   },
+   "ETH": {
+    "n": 4,
+    "ret": -0.0144
+   }
+  }
+ },
+ "0x3e6805e8694bb2b717a828c1bfa32df5d6580cc9": {
   "kripto": {
    "n": 2,
-   "ret": 0.2833,
+   "ret": 0.5033,
    "win": 1.0
   },
   "hisse": {
-   "n": 1,
-   "ret": 0.3245,
-   "win": 1.0
+   "n": 0,
+   "ret": 0,
+   "win": null
   },
   "coin": {
+   "UNI": {
+    "n": 1,
+    "ret": 0.4998
+   },
+   "xyz:SPCX": {
+    "n": 1,
+    "ret": -0.1958
+   },
    "BTC": {
-    "n": 2,
-    "ret": 0.2833
-   },
-   "kPEPE": {
     "n": 1,
-    "ret": 1.6527
-   },
-   "xyz:XYZ100": {
-    "n": 1,
-    "ret": 0.3245
+    "ret": 0.0035
    }
   }
  },
@@ -393,46 +371,6 @@
   },
   "coin": {}
  },
- "0x5661a070eb13c7c55ac3210b2447d4bea426cbf5": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {
-   "BTC": {
-    "n": 2,
-    "ret": 0.2548
-   }
-  }
- },
- "0xbd64d1bd0f1de58a56f8287036b36739de7897a1": {
-  "kripto": {
-   "n": 7,
-   "ret": 0.2153,
-   "win": 0.71
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {
-   "HYPE": {
-    "n": 4,
-    "ret": 0.1674
-   },
-   "BTC": {
-    "n": 3,
-    "ret": 0.0479
-   }
-  }
- },
  "0xed48b856556a69c7c40229c9c4c829b909257c9b": {
   "kripto": {
    "n": 1,
@@ -459,7 +397,7 @@
    },
    "xyz:XYZ100": {
     "n": 2,
-    "ret": 0.4513
+    "ret": 0.4835
    },
    "xyz:GOLD": {
     "n": 1,
@@ -467,7 +405,33 @@
    }
   }
  },
- "0xbc927e87d072dfac3693846a83fa6922cc6c5f2a": {
+ "0x2fcb6898d5a0623de19c3691904927685014c4d8": {
+  "kripto": {
+   "n": 2,
+   "ret": 0.0653,
+   "win": 1.0
+  },
+  "hisse": {
+   "n": 1,
+   "ret": 0.3245,
+   "win": 1.0
+  },
+  "coin": {
+   "BTC": {
+    "n": 2,
+    "ret": 0.0653
+   },
+   "kPEPE": {
+    "n": 1,
+    "ret": 1.6527
+   },
+   "xyz:XYZ100": {
+    "n": 1,
+    "ret": 0.3245
+   }
+  }
+ },
+ "0xee3e30da5ee723f367ccb31afcf40822126b7b7a": {
   "kripto": {
    "n": 0,
    "ret": 0,
@@ -478,7 +442,48 @@
    "ret": 0,
    "win": null
   },
-  "coin": {}
+  "coin": {
+   "SOL": {
+    "n": 1,
+    "ret": 1.9369
+   }
+  }
+ },
+ "0x104a66848f73b400ee4df075eab4838bb0d434b1": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {
+   "LINK": {
+    "n": 1,
+    "ret": 1.5914
+   }
+  }
+ },
+ "0xf299943c201aae7b840a228aaf3e3792ad73f4b5": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 1,
+   "ret": -0.0017,
+   "win": 0.0
+  },
+  "coin": {
+   "xyz:ANT": {
+    "n": 1,
+    "ret": -0.0017
+   }
+  }
  },
  "0x578897d11febe9c1866f96210efa1a96d375f20b": {
   "kripto": {
@@ -493,77 +498,55 @@
   },
   "coin": {}
  },
- "0x0fd6f65d35cf13ae51795036d0ae9af42f3cbcb4": {
+ "0xee16198171b3cf5c96af82e538d489f78935fb67": {
   "kripto": {
-   "n": 2,
-   "ret": -0.1613,
-   "win": 0.5
+   "n": 9,
+   "ret": 0.4706,
+   "win": 0.78
   },
   "hisse": {
-   "n": 1,
-   "ret": -0.0347,
-   "win": 0.0
-  },
-  "coin": {
-   "HYPE": {
-    "n": 4,
-    "ret": 0.0285
-   },
-   "xyz:SILVER": {
-    "n": 2,
-    "ret": -0.1509
-   },
-   "ETH": {
-    "n": 2,
-    "ret": -0.1613
-   },
-   "xyz:ANT": {
-    "n": 1,
-    "ret": -0.0347
-   }
-  }
- },
- "0x015354106478dda69c4aae3c0cf801290b738052": {
-  "kripto": {
-   "n": 1,
-   "ret": -0.5747,
-   "win": 0.0
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
+   "n": 4,
+   "ret": -0.0497,
+   "win": 0.75
   },
   "coin": {
    "BTC": {
+    "n": 9,
+    "ret": 0.6431
+   },
+   "xyz:SP500": {
     "n": 1,
-    "ret": -0.5747
+    "ret": 0.0131
+   },
+   "HYPE": {
+    "n": 1,
+    "ret": 0.0094
+   },
+   "xyz:NVDA": {
+    "n": 3,
+    "ret": -0.0628
    }
   }
  },
  "0x69369ad76474577121293fcf015a4c90e49b9417": {
   "kripto": {
-   "n": 9,
-   "ret": -0.2205,
-   "win": 0.33
+   "n": 11,
+   "ret": -0.5735,
+   "win": 0.27
   },
   "hisse": {
-   "n": 10,
-   "ret": -0.7956,
-   "win": 0.3
+   "n": 15,
+   "ret": 0.7562,
+   "win": 0.33
   },
   "coin": {
-   "ETH": {
-    "n": 2,
-    "ret": 0.0698
+   "xyz:BRENTOIL": {
+    "n": 4,
+    "ret": -0.4282
    },
    "BTC": {
     "n": 13,
     "ret": 0.06
-   },
-   "xyz:BRENTOIL": {
-    "n": 3,
-    "ret": -0.4175
    },
    "XMR": {
     "n": 1,
@@ -572,6 +555,10 @@
    "xyz:SP500": {
     "n": 10,
     "ret": -0.1452
+   },
+   "ETH": {
+    "n": 2,
+    "ret": 0.0698
    },
    "FARTCOIN": {
     "n": 2,
@@ -589,9 +576,13 @@
     "n": 3,
     "ret": 1.1106
    },
+   "PURR": {
+    "n": 1,
+    "ret": -0.4257
+   },
    "XLM": {
     "n": 4,
-    "ret": -0.9196
+    "ret": -0.9826
    },
    "xyz:GOLD": {
     "n": 2,
@@ -601,17 +592,37 @@
     "n": 2,
     "ret": -0.7474
    },
+   "xyz:BB": {
+    "n": 1,
+    "ret": 0.5855
+   },
    "xyz:NVDA": {
     "n": 1,
     "ret": 0.1334
+   },
+   "xyz:GME": {
+    "n": 1,
+    "ret": -0.1998
    },
    "PONS": {
     "n": 1,
     "ret": 0.5532
    },
+   "XPL": {
+    "n": 2,
+    "ret": -0.29
+   },
    "xyz:NBIS": {
     "n": 1,
     "ret": 0.3233
+   },
+   "xyz:SHAZ": {
+    "n": 1,
+    "ret": 1.2152
+   },
+   "xyz:LLY": {
+    "n": 1,
+    "ret": -0.0384
    }
   }
  },
@@ -641,31 +652,27 @@
   },
   "coin": {}
  },
- "0x56cd86d6ef24a3f51ce6992b7f1db751b0a0276a": {
+ "0xc435249d0e837efa5eb431ad74c9fa8889f2c905": {
   "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
+   "n": 1,
+   "ret": -0.5802,
+   "win": 0.0
   },
   "hisse": {
    "n": 0,
    "ret": 0,
    "win": null
   },
-  "coin": {}
- },
- "0x8ab117ae3af056395dc23cd79ba07bda3a95d9f3": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
+  "coin": {
+   "WLFI": {
+    "n": 1,
+    "ret": 2.0837
+   },
+   "CASHCAT": {
+    "n": 1,
+    "ret": -0.5802
+   }
+  }
  },
  "0x936cf4fb95c30ce83f658b5bbb247e4bb381bb0f": {
   "kripto": {
@@ -675,41 +682,15 @@
   },
   "hisse": {
    "n": 3,
-   "ret": 0.1904,
+   "ret": 0.2216,
    "win": 0.33
   },
   "coin": {
    "xyz:BRENTOIL": {
     "n": 3,
-    "ret": 0.1904
+    "ret": 0.2216
    }
   }
- },
- "0x2312171890250347dbf1b082bdf7950504909e92": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
- },
- "0x643430283b19fa5bd70a1138b495c2b43523cdd5": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
  },
  "0x5db22b067c3ec6a8435ec37555abeab44cd58a21": {
   "kripto": {
@@ -757,38 +738,37 @@
    }
   }
  },
- "0x29754d7a9f9f344327158e2d01508efa415bd558": {
+ "0xa1d4fc32f21d9d77a4c20a6ac4b748815912c07c": {
   "kripto": {
    "n": 0,
    "ret": 0,
    "win": null
   },
   "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
- },
- "0xa76a2a877475af06d6d07e4d97b1aa3bdfb0780d": {
-  "kripto": {
-   "n": 7,
-   "ret": 0.0242,
-   "win": 0.29
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
+   "n": 3,
+   "ret": 0.1924,
+   "win": 0.67
   },
   "coin": {
-   "BTC": {
-    "n": 7,
-    "ret": 0.0242
+   "ADA": {
+    "n": 1,
+    "ret": 0.6337
+   },
+   "xyz:SOXL": {
+    "n": 1,
+    "ret": -0.3687
+   },
+   "xyz:NVDA": {
+    "n": 1,
+    "ret": 0.0463
+   },
+   "xyz:XYZ100": {
+    "n": 2,
+    "ret": 0.146
    }
   }
  },
- "0x69b05701f8175c276ecd0138387a197948e240bb": {
+ "0xbe19541903f64af97bcf8436f4d15bf3a56b8bd1": {
   "kripto": {
    "n": 0,
    "ret": 0,
@@ -801,21 +781,33 @@
   },
   "coin": {}
  },
- "0xdde01147aac2152dd0776bc3ed84cc96474df52d": {
+ "0xe952f8d4d364e6e1be4f796ffd6e500006ddaa3a": {
   "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
+   "n": 1,
+   "ret": 0.0011,
+   "win": 1.0
   },
   "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
+   "n": 5,
+   "ret": 0.1202,
+   "win": 0.6
   },
   "coin": {
-   "kPEPE": {
+   "BTC": {
+    "n": 2,
+    "ret": 0.9239
+   },
+   "xyz:AMZN": {
     "n": 1,
-    "ret": 0.2339
+    "ret": 0.1722
+   },
+   "xyz:NVDA": {
+    "n": 2,
+    "ret": -0.1095
+   },
+   "xyz:ANT": {
+    "n": 2,
+    "ret": 0.0575
    }
   }
  },
@@ -831,17 +823,17 @@
    "win": 0.45
   },
   "coin": {
-   "ZEC": {
-    "n": 3,
-    "ret": 0.0993
-   },
    "BTC": {
-    "n": 18,
-    "ret": -0.3459
+    "n": 17,
+    "ret": -0.1584
    },
    "ETH": {
     "n": 3,
     "ret": 0.4223
+   },
+   "ZEC": {
+    "n": 2,
+    "ret": 0.1443
    },
    "xyz:NVDA": {
     "n": 2,
@@ -881,53 +873,158 @@
    }
   }
  },
- "0xe9ec1d90652e13521623fb048f1c77883c597859": {
+ "0x8bae3527e5a33fa0cf184f37bc112d071463ab6d": {
   "kripto": {
-   "n": 4,
-   "ret": 0.3155,
-   "win": 0.75
+   "n": 2,
+   "ret": 1.1335,
+   "win": 1.0
   },
   "hisse": {
-   "n": 3,
-   "ret": -0.1187,
-   "win": 0.33
+   "n": 5,
+   "ret": -0.1009,
+   "win": 0.4
   },
   "coin": {
-   "BTC": {
-    "n": 2,
-    "ret": 0.4755
+   "BSV": {
+    "n": 1,
+    "ret": 0.6422
    },
-   "xyz:CBRS": {
-    "n": 2,
-    "ret": 0.3765
-   },
-   "BNB": {
-    "n": 3,
-    "ret": 0.7715
+   "xyz:GOOGL": {
+    "n": 1,
+    "ret": -0.2131
    },
    "xyz:ORCL": {
+    "n": 1,
+    "ret": -0.3029
+   },
+   "xyz:NVDA": {
     "n": 2,
-    "ret": -0.2433
+    "ret": -0.3172
    },
-   "xyz:COIN": {
+   "xyz:AMD": {
     "n": 1,
-    "ret": 0.1662
+    "ret": 0.297
    },
-   "xyz:AVGO": {
+   "xyz:AAPL": {
     "n": 1,
-    "ret": 0.1753
+    "ret": 0.1324
    },
-   "xyz:SP500": {
+   "GMX": {
     "n": 1,
-    "ret": -0.0253
+    "ret": 0.4913
+   }
+  }
+ },
+ "0x2312171890250347dbf1b082bdf7950504909e92": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {}
+ },
+ "0x643430283b19fa5bd70a1138b495c2b43523cdd5": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {}
+ },
+ "0x381fe486d87c7f2633c777f1b5be3105a2a51744": {
+  "kripto": {
+   "n": 2,
+   "ret": -0.282,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 2,
+   "ret": 0.2695,
+   "win": 1.0
+  },
+  "coin": {
+   "WLD": {
+    "n": 1,
+    "ret": -0.5747
    },
-   "SUI": {
+   "kPEPE": {
+    "n": 2,
+    "ret": -0.062
+   },
+   "ETH": {
     "n": 1,
-    "ret": -0.1862
+    "ret": 0.6593
+   },
+   "xyz:ANT": {
+    "n": 2,
+    "ret": 0.2695
+   },
+   "BTC": {
+    "n": 2,
+    "ret": -0.282
    }
   }
  },
  "0x7dd6af227362f4115e060f39c00791ffcf4230d8": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {}
+ },
+ "0xdde01147aac2152dd0776bc3ed84cc96474df52d": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {
+   "kPEPE": {
+    "n": 1,
+    "ret": 0.2339
+   }
+  }
+ },
+ "0xc0f06a313e20b7ad93a65dcdf0f208998d1a4596": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {
+   "xyz:ANT": {
+    "n": 1,
+    "ret": -0.5802
+   }
+  }
+ },
+ "0x2396bc99feedc162af809314257571bb7ff07a36": {
   "kripto": {
    "n": 0,
    "ret": 0,
@@ -954,112 +1051,53 @@
   "coin": {
    "BTC": {
     "n": 1,
-    "ret": 1.9183
+    "ret": 2.0259
    }
   }
  },
- "0xc0f06a313e20b7ad93a65dcdf0f208998d1a4596": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {
-   "xyz:ANT": {
-    "n": 1,
-    "ret": -0.5802
-   }
-  }
- },
- "0xbd1b3513bb0ce1529242cfb28926618809592362": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
- },
- "0xb9c13d8164b9b298f04e446b9156224d637e9102": {
+ "0xfb941d2344b72ea9101400392b818173772d0ddf": {
   "kripto": {
    "n": 1,
-   "ret": 0.3668,
-   "win": 1.0
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {
-   "BTC": {
-    "n": 1,
-    "ret": 0.3668
-   }
-  }
- },
- "0xf780adb6ca4a737d2a8def6dd445b0c0276d70e1": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
- },
- "0x999510ad3dd8c94a6659d6401d983137565283e3": {
-  "kripto": {
-   "n": 1,
-   "ret": -0.0733,
+   "ret": -0.0999,
    "win": 0.0
   },
   "hisse": {
-   "n": 2,
-   "ret": 2.6274,
+   "n": 3,
+   "ret": 0.5784,
    "win": 1.0
   },
   "coin": {
-   "xyz:SOXL": {
+   "ETH": {
     "n": 4,
-    "ret": 3.7235
+    "ret": 0.4974
    },
-   "xyz:ANT": {
+   "HYPE": {
     "n": 1,
-    "ret": 0.7027
+    "ret": -0.0999
    },
    "BTC": {
     "n": 1,
-    "ret": -0.0733
+    "ret": -0.0144
+   },
+   "xyz:SOXL": {
+    "n": 2,
+    "ret": -0.1809
+   },
+   "xyz:XYZ100": {
+    "n": 1,
+    "ret": 0.1604
+   },
+   "xyz:NVDA": {
+    "n": 1,
+    "ret": 0.3855
+   },
+   "xyz:ANT": {
+    "n": 1,
+    "ret": 0.0325
    }
   }
  },
  "0xb695651daa495f59dd2725c6fe98322d8b51a92d": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
- },
- "0xbe19541903f64af97bcf8436f4d15bf3a56b8bd1": {
   "kripto": {
    "n": 0,
    "ret": 0,
@@ -1094,19 +1132,6 @@
    }
   }
  },
- "0xf5f4c3aa62a0f903a8529905031b1536d1cf16f8": {
-  "kripto": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "hisse": {
-   "n": 0,
-   "ret": 0,
-   "win": null
-  },
-  "coin": {}
- },
  "0x0ce048fe42c170e41740ee392e187f19515f339d": {
   "kripto": {
    "n": 0,
@@ -1119,5 +1144,122 @@
    "win": null
   },
   "coin": {}
+ },
+ "0xd70c9e61ba506a8cf1c25b54d14b25abdc048fd4": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {}
+ },
+ "0xbbcb0c0aef0b28125af2f719f81d6a5b76f56f30": {
+  "kripto": {
+   "n": 3,
+   "ret": -0.4864,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 5,
+   "ret": 1.9092,
+   "win": 0.6
+  },
+  "coin": {
+   "HYPE": {
+    "n": 3,
+    "ret": 0.2925
+   },
+   "ZEC": {
+    "n": 1,
+    "ret": -0.1996
+   },
+   "ETH": {
+    "n": 2,
+    "ret": -0.1978
+   },
+   "xyz:GOLD": {
+    "n": 2,
+    "ret": 0.0881
+   },
+   "xyz:SOXL": {
+    "n": 4,
+    "ret": 2.8179
+   },
+   "xyz:ANT": {
+    "n": 2,
+    "ret": -0.5445
+   }
+  }
+ },
+ "0x015354106478dda69c4aae3c0cf801290b738052": {
+  "kripto": {
+   "n": 1,
+   "ret": -0.5747,
+   "win": 0.0
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {
+   "UNI": {
+    "n": 1,
+    "ret": 0.1597
+   },
+   "BTC": {
+    "n": 1,
+    "ret": -0.5747
+   }
+  }
+ },
+ "0xcf5343ba750a6e30afbb1dadda08bc78f8c8ee11": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "coin": {
+   "xyz:SKHX": {
+    "n": 1,
+    "ret": -0.1736
+   }
+  }
+ },
+ "0x8b67b0a78e557201fa0f9db2bc9dba5d55aaf692": {
+  "kripto": {
+   "n": 0,
+   "ret": 0,
+   "win": null
+  },
+  "hisse": {
+   "n": 8,
+   "ret": 0.7829,
+   "win": 0.75
+  },
+  "coin": {
+   "xyz:UNITREE": {
+    "n": 3,
+    "ret": 0.4076
+   },
+   "xyz:SKHY": {
+    "n": 2,
+    "ret": 0.0327
+   },
+   "xyz:EWY": {
+    "n": 4,
+    "ret": 0.3217
+   }
+  }
  }
 }
