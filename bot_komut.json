@@ -153,15 +153,6 @@
  ],
  "ac": [
   {
-   "id": 59,
-   "t": 1797187430026,
-   "coin": "ETH",
-   "side": "SHORT",
-   "marjin": 20.0,
-   "lev": 10,
-   "takip": true
-  },
-  {
    "id": 60,
    "t": 1797187684128,
    "coin": "ETH",
@@ -417,6 +408,15 @@
    "id": 101,
    "t": 1797340531533,
    "coin": "xyz:LLY",
+   "side": "SHORT",
+   "marjin": 21.4,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 102,
+   "t": 1797340560938,
+   "coin": "xyz:XYZ100",
    "side": "SHORT",
    "marjin": 21.4,
    "lev": 10,
