@@ -1394,7 +1394,7 @@ def tg_chat(st):
             if ch.get("type") == "private":
                 st["tg_chat"] = str(ch["id"])
                 _tg_api("sendMessage", {"chat_id": st["tg_chat"], "text":
-                        "🐋 Balina Radarı bağlandı. Bot işlem açınca, kapatınca ve güçlü bir öneri çıkınca buraya yazacağım."})
+                        "🐋 ORKA · by OFK bağlandı. İşlem açınca, kapatınca ve güçlü bir öneri çıkınca buraya yazacağım."})
                 return st["tg_chat"]
     except Exception as e:
         print("telegram: sohbet bulunamadı", e)
@@ -1510,7 +1510,7 @@ def tg_ozet(st, book, cfg, mids):
         u = p["sz"] * (px - p["entry"]) * sgn(p["side"])
         acik.append(f"  {'👤' if p.get('mode') == 'elle' else '🤖'} {nm_(c)} {p['side']}: {'kâr' if u >= 0 else 'zarar'} {abs(u):.2f}$")
     kr = karne(book)
-    msg = (f"🌙 Günün özeti ({gun})\n\nBakiye: {eq:.2f}$ · son 24 saatte {'kâr' if fark >= 0 else 'zarar'} {abs(fark):.2f}$\n\n"
+    msg = (f"🌙 ORKA · günün özeti ({gun})\n\nBakiye: {eq:.2f}$ · son 24 saatte {'kâr' if fark >= 0 else 'zarar'} {abs(fark):.2f}$\n\n"
            + "\n".join(sat)
            + (f"\n\nAçık işlemler ({len(acik)}):\n" + "\n".join(acik) if acik else "\n\nAçık işlem yok.")
            + f"\n\nBaşından beri karne:\n🤖 Bot: {kr['bot']['n']} işlem, net {'+' if kr['bot']['net'] >= 0 else '−'}{abs(kr['bot']['net']):.2f}$"

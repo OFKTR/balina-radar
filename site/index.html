@@ -6,10 +6,14 @@
 <meta name="theme-color" content="#041a22">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Balina Radarı</title>
+<title>ORKA · by OFK</title>
+<meta name="apple-mobile-web-app-title" content="ORKA">
+<meta name="application-name" content="ORKA">
+<link rel="apple-touch-icon" href="orka-180.png">
+<link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐋</text></svg>">
+<link rel="icon" type="image/svg+xml" href="orka.svg">
 <style>
 :root{
  /* derin okyanus: abis, akıntı, köpük; long = biyolüminesans, short = mercan */
@@ -395,10 +399,14 @@ button.opt{width:100%;text-align:left;font:inherit;cursor:pointer}
 .kr{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--card2);font-weight:650;white-space:nowrap}
 .kr.yesil{color:var(--g)}.kr.sari{color:var(--y)}.kr.kirmizi{color:var(--r)}
 .nym{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;line-height:1.5}
+
+.logo.orka{background:none!important;border:0!important;padding:0;overflow:hidden;border-radius:11px}
+.logo.orka img{width:100%;height:100%;display:block}
+h1 .by{font-size:.55em;font-weight:600;color:var(--y);letter-spacing:.02em;margin-left:2px;vertical-align:middle}
 </style>
 </head>
 <body>
-<header><div class="hd"><div class="logo">🐋</div><h1>Balina Radarı<small id="sub">Hyperliquid balinaları</small></h1><div class="live" id="live"><span class="pulse"></span>yükleniyor</div><button class="hbtn" onclick="go('help')" aria-label="Rehber">?</button></div></header>
+<header><div class="hd"><div class="logo orka"><img src="orka.svg" alt="ORKA"></div><h1>ORKA <span class="by">by OFK</span><small id="sub">Hyperliquid balinaları</small></h1><div class="live" id="live"><span class="pulse"></span>yükleniyor</div><button class="hbtn" onclick="go('help')" aria-label="Rehber">?</button></div></header>
 <main id="main"><div class="skel"></div><div class="skel"></div><div class="skel"></div></main>
 <nav class="tabbar"><div id="tabs"></div></nav>
 
@@ -1061,7 +1069,7 @@ function rWhales3(){
 
 /* ---------------- REHBER */
 function rHelp(){return `<div class="card help">
-<h3>🐋 Bu site ne?</h3>Hyperliquid'deki seçilmiş ${D?.whale_count||50} büyük hesabı ("balina") ve bu balinaları kopyalayan botu gösterir. Hyperliquid'de herkesin pozisyonu herkese açık olduğu için balinaların ne yaptığını gerçekten görebiliyoruz.<br><b>Bot</b>: bakiye ve grafiği, asistanın yorumları, bot ve senin karnen, açık işlemler, Kapat butonları. <b>Kripto</b>: balinaların coinlerde nerede durduğu. <b>Hisseler</b>: NVIDIA, S&amp;P 500, altın gibi trade[XYZ] piyasaları. <b>Balinalar</b>: kriptoda ve hissede güvenilir balinalar (kopya karnesine göre). <b>Haberler</b>: balinaların son işlemleri.
+<h3>🐋 ORKA ne?</h3>Hyperliquid'deki seçilmiş ${D?.whale_count||50} büyük hesabı ("balina") ve bu balinaları kopyalayan botu gösterir. Hyperliquid'de herkesin pozisyonu herkese açık olduğu için balinaların ne yaptığını gerçekten görebiliyoruz.<br><b>Bot</b>: bakiye ve grafiği, asistanın yorumları, bot ve senin karnen, açık işlemler, Kapat butonları. <b>Kripto</b>: balinaların coinlerde nerede durduğu. <b>Hisseler</b>: NVIDIA, S&amp;P 500, altın gibi trade[XYZ] piyasaları. <b>Balinalar</b>: kriptoda ve hissede güvenilir balinalar (kopya karnesine göre). <b>Haberler</b>: balinaların son işlemleri.
 <h3>Balinalar nasıl seçiliyor?</h3>Hesabında en az 1M$ olan, tüm zamanlarda en az 1M$ kazanmış ve son ayda kârda olan hesaplar. Ayda %200'den fazla kazanan "şanslı kumarbazlar" ve piyasa yapıcı botlar elenir. Liste birkaç dakikada bir yenilenir.
 <h3>Yeşil/kırmızı çubuk</h3><b class="g">%95</b> | <b class="r">%5</b> = o coine balinaların koyduğu paranın %95'i long tarafında. Altında kaç balinanın long, kaçının short olduğu da yazar. <b>Para ve balina sayısı aynı yönü gösteriyorsa</b> sinyal daha güçlüdür, çünkü %95'i tek bir dev balina da yapıyor olabilir.
 <h3>🛡️ Hedge</h3>Balinanın asıl yönünü sigortalamak için açtığı ters pozisyon. Bot hedge'leri kopyalamaz; listelerde “hedge” etiketiyle gösterilir.
