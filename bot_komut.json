@@ -153,15 +153,6 @@
  ],
  "ac": [
   {
-   "id": 49,
-   "t": 1797169002189,
-   "coin": "BTC",
-   "side": "LONG",
-   "marjin": 10.0,
-   "lev": 6,
-   "takip": true
-  },
-  {
    "id": 50,
    "t": 1797179035409,
    "coin": "XLM",
@@ -419,6 +410,15 @@
    "coin": "ENA",
    "side": "SHORT",
    "marjin": 22.5,
+   "lev": 10,
+   "takip": true
+  },
+  {
+   "id": 97,
+   "t": 1797300035549,
+   "coin": "LIT",
+   "side": "SHORT",
+   "marjin": 22.6,
    "lev": 10,
    "takip": true
   }
